@@ -26,15 +26,15 @@ impl EpollController {
 
     pub fn run(&mut self, listener: TcpListener) -> std::io::Result<()> {
         // Ajouter le listener au epoll
-        self.add_fd(listener.as_raw_fd(), (EPOLLIN | EPOLLET).try_into().unwrap())?;
-
+        self.add_fd(listener.as_raw_fd(), (EPOLLIN | EPOLLET) as u32)?;
+    
         let mut events = vec![epoll_event { events: 0, u64: 0 }; 1024];
-
+    
         loop {
             let nfds = self.wait(&mut events)?;
             for n in 0..nfds {
                 let fd = events[n].u64 as RawFd;
-
+    
                 if fd == listener.as_raw_fd() {
                     // Nouvelle connexion
                     self.handle_new_connection(&listener)?;
@@ -45,11 +45,13 @@ impl EpollController {
             }
         }
     }
+    
 
     fn add_fd(&self, fd: RawFd, events: u32) -> std::io::Result<()> {
         let mut ev = epoll_event { events, u64: fd as u64 };
         let res = unsafe { epoll_ctl(self.epoll_fd, EPOLL_CTL_ADD, fd, &mut ev) };
         if res < 0 {
+            eprintln!("Erreur epoll_ctl : Impossible d'ajouter le fd {}", fd);
             return Err(std::io::Error::last_os_error());
         }
         Ok(())
@@ -69,7 +71,7 @@ impl EpollController {
                 stream.set_nonblocking(true)?;
                 let client_fd = stream.as_raw_fd();
                 self.connections.insert(client_fd, stream);
-                self.add_fd(client_fd, (EPOLLIN | EPOLLET).try_into().unwrap())?;
+                self.add_fd(client_fd, (EPOLLIN | EPOLLET) as u32)?;
                 println!("Nouvelle connexion");
             }
             Err(e) => eprintln!("Erreur lors de l'acceptation : {}", e),
