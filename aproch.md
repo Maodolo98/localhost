@@ -1,10 +1,10 @@
 1. Crate server : Le cœur du serveur HTTP
-Rôle : Ce crate contiendra le code principal du serveur, y compris la boucle d'événements, la gestion des connexions, la création des sockets, etc.
-Fichier principal : server/src/lib.rs
-Ce fichier contiendra la logique du serveur, par exemple :
-Initialisation des sockets.
-Utilisation d'epoll ou équivalent pour la gestion des événements.
-Gestion des requêtes entrantes.
+.Créer un TcpListener pour écouter sur une adresse et un port spécifiques.
+.Configurer le multiplexeur d'événements avec epoll.
+.Ajouter le socket d'écoute (TcpListener) au epoll pour surveiller les nouvelles connexions.
+.Lorsqu'une connexion est acceptée, ajouter le descripteur de fichier du .TcpStream au epoll pour surveiller les événements en lecture/écriture.
+.Lire les données du client, traiter la requête et envoyer une réponse.
+
 2. Crate request : Gestion des requêtes HTTP
 Rôle : Ce crate gérera l'analyse des requêtes HTTP entrantes (GET, POST, DELETE).
 Fichier principal : request/src/lib.rs

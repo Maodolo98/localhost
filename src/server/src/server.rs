@@ -1,94 +1,110 @@
-use std::net::{TcpListener, TcpStream};
+use std::collections::HashMap;
 use std::io::{Read, Write};
-use libc::{epoll_create1, epoll_ctl, epoll_wait, EPOLLIN, EPOLL_CTL_ADD, close};
-use std::os::unix::io::AsRawFd;
+use std::net::{TcpListener, TcpStream};
+use std::os::unix::io::{AsRawFd, RawFd};
+use std::{ffi::CString, ptr};
+use libc::*;
 
-const MAX_EVENTS: usize = 10;
 
-pub fn start_server(address: &str) -> Result<(), Box<dyn std::error::Error>> {
-    // Créer un TcpListener pour écouter sur un port spécifique
-    let listener = TcpListener::bind(address)?;
-    println!("Server is running on {}", address);
+pub fn server() -> std::io::Result<()> {
+    // Étape 1 : Créer un TcpListener
+    let listener = TcpListener::bind("127.0.0.1:8080")?;
+    listener.set_nonblocking(true)?;
 
-    // Configurer epoll
+    println!("Serveur démarré sur http://127.0.0.1:8080");
+
+    // Étape 2 : Initialiser epoll
     let epoll_fd = unsafe { epoll_create1(0) };
-    if epoll_fd == -1 {
-        return Err("Failed to create epoll".into());
+    if epoll_fd < 0 {
+        panic!("Erreur lors de la création de epoll");
     }
 
-    // Ajouter le listener au epoll
-    let listener_fd = listener.as_raw_fd();
-    let mut event = libc::epoll_event {
-        events: EPOLLIN as u32,
-        u64: listener_fd as u64,
+    let mut connections: HashMap<RawFd, TcpStream> = HashMap::new();
+
+    // Étape 3 : Ajouter le listener au epoll
+    let mut ev = epoll_event {
+        events: (EPOLLIN | EPOLLET) as u32,
+        u64: listener.as_raw_fd() as u64,
     };
     unsafe {
-        if epoll_ctl(epoll_fd, EPOLL_CTL_ADD, listener_fd, &mut event) == -1 {
-            unsafe { close(epoll_fd) }; // Nettoyage
-            return Err("Failed to add listener to epoll".into());
+        if epoll_ctl(epoll_fd, EPOLL_CTL_ADD, listener.as_raw_fd(), &mut ev) < 0 {
+            panic!("Erreur lors de l'ajout de listener à epoll");
         }
     }
 
-    // Boucle principale du serveur
-    let mut events: Vec<libc::epoll_event> = vec![unsafe { std::mem::zeroed() }; MAX_EVENTS];
-    loop {
-        let num_events = unsafe {
-            epoll_wait(epoll_fd, events.as_mut_ptr(), MAX_EVENTS as i32, -1)
-        };
+    // Buffer pour stocker les événements
+    let mut events = vec![epoll_event { events: 0, u64: 0 }; 1024];
 
-        if num_events < 0 {
-            unsafe { close(epoll_fd) }; // Nettoyage
-            return Err("Failed to wait on epoll".into());
+    loop {
+        // Étape 4 : Attendre les événements
+        let nfds = unsafe { epoll_wait(epoll_fd, events.as_mut_ptr(), events.len() as i32, -1) };
+        if nfds < 0 {
+            eprintln!("Erreur lors de epoll_wait");
+            continue;
         }
 
-        for i in 0..num_events as usize {
-            let event = events[i];
-            let fd = event.u64 as i32;
+        for n in 0..nfds as usize {
+            let event = events[n];
+            let fd = event.u64 as RawFd;
 
-            if fd == listener_fd {
-                // Accepter les connexions entrantes
+            if fd == listener.as_raw_fd() {
+                // Nouvelle connexion entrante
                 match listener.accept() {
-                    Ok((stream, _)) => {
-                        println!("Accepted connection");
+                    Ok((stream, addr)) => {
+                        println!("Nouvelle connexion de {}", addr);
+                        stream.set_nonblocking(true)?;
 
                         let client_fd = stream.as_raw_fd();
-                        let mut client_event = libc::epoll_event {
-                            events: EPOLLIN as u32,
+                        connections.insert(client_fd, stream);
+
+                        // Ajouter le client à epoll
+                        let mut ev = epoll_event {
+                            events: (EPOLLIN | EPOLLET) as u32,
                             u64: client_fd as u64,
                         };
-
                         unsafe {
-                            if epoll_ctl(epoll_fd, EPOLL_CTL_ADD, client_fd, &mut client_event) == -1 {
-                                eprintln!("Failed to add client to epoll");
-                                continue;
+                            if epoll_ctl(epoll_fd, EPOLL_CTL_ADD, client_fd, &mut ev) < 0 {
+                                eprintln!("Erreur lors de l'ajout du client à epoll");
                             }
                         }
-                    },
-                    Err(e) => eprintln!("Failed to accept connection: {}", e),
+                    }
+                    Err(e) => eprintln!("Erreur lors de l'acceptation d'une connexion : {}", e),
                 }
             } else {
-                // Traiter les données du client
-                let stream = unsafe { TcpStream::from_raw_fd(fd) };
-                if let Err(e) = handle_client(stream) {
-                    eprintln!("Error handling client: {}", e);
+                // Données disponibles sur un client existant
+                if let Some(mut stream) = connections.get_mut(&fd) {
+                    let mut buffer = [0u8; 1024];
+                    match stream.read(&mut buffer) {
+                        Ok(0) => {
+                            // Le client a fermé la connexion
+                            println!("Client déconnecté");
+                            connections.remove(&fd);
+
+                            unsafe {
+                                epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, ptr::null_mut());
+                            }
+                        }
+                        Ok(bytes_read) => {
+                            println!("Reçu : {}", String::from_utf8_lossy(&buffer[..bytes_read]));
+
+                            // Répondre au client
+                            let response = b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nHello, world!";
+                            stream.write_all(response)?;
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            // Pas de données supplémentaires pour l'instant
+                        }
+                        Err(e) => {
+                            eprintln!("Erreur lors de la lecture des données : {}", e);
+                            connections.remove(&fd);
+
+                            unsafe {
+                                epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, ptr::null_mut());
+                            }
+                        }
+                    }
                 }
             }
         }
     }
-}
-
-fn handle_client(mut stream: TcpStream) -> Result<(), Box<dyn std::error::Error>> {
-    let mut buffer = [0; 512];
-
-    // Lire la requête
-    let bytes_read = stream.read(&mut buffer)?;
-    if bytes_read == 0 {
-        return Ok(());
-    }
-
-    // Envoyer une réponse simple
-    let response = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nHello, World!";
-    stream.write_all(response.as_bytes())?;
-
-    Ok(())
 }
