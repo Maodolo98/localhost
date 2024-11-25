@@ -10,6 +10,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "controller"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "request",
+ "response",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.164"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -20,9 +29,11 @@ name = "localhost"
 version = "0.1.0"
 dependencies = [
  "config",
+ "controller",
  "libc",
  "request",
  "response",
+ "server",
  "utils",
 ]
 
@@ -44,6 +55,7 @@ dependencies = [
 name = "server"
 version = "0.1.0"
 dependencies = [
+ "controller",
  "libc",
 ]
 

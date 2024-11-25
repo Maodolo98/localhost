@@ -29,5 +29,15 @@ Utilitaires comme la gestion des fichiers statiques, les logs, etc.
 *****************mise en œuvre de la logique de base du serveur. **************************
 
     
+src/
+├── main.rs                 # Point d'entrée principal
+├── server/                 # Démarrage du serveur
+│   └── lib.rs              # Module principal pour le serveur
+├── request/                # Analyse des requêtes
+│   └── lib.rs              # Module principal pour les requêtes
+├── response/               # Création des réponses HTTP
+│   └── lib.rs              # Module principal pour les réponses
+└── controller/             # Gestion des événements avec epoll
+    └── lib.rs              # Module principal pour epoll
 
 *******************************************************************************************

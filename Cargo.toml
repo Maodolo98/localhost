@@ -5,6 +5,7 @@ members=[
     "src/request",
     "src/response",
     "src/utils",
+    "src/controller",
 ]
 
 [package]
@@ -18,3 +19,5 @@ request = { path = "src/request" }
 response = { path = "src/response" }
 config = { path = "src/config" }
 utils = { path = "src/utils" }
+server= {path= "src/server"}
+controller= {path="src/controller"}
