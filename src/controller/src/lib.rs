@@ -46,7 +46,7 @@ impl EpollController {
         }
     }
     
-
+    //ici add_fd : Ajoute un descripteur de fichier (fd) à epoll avec les événements à surveiller (par exemple, lecture ou écriture).
     fn add_fd(&self, fd: RawFd, events: u32) -> std::io::Result<()> {
         let mut ev = epoll_event { events, u64: fd as u64 };
         let res = unsafe { epoll_ctl(self.epoll_fd, EPOLL_CTL_ADD, fd, &mut ev) };
@@ -57,6 +57,8 @@ impl EpollController {
         Ok(())
     }
 
+    //Attend et renvoie les événements déclenchés. by sedia
+
     fn wait(&self, events: &mut [epoll_event]) -> std::io::Result<usize> {
         let nfds = unsafe { epoll_wait(self.epoll_fd, events.as_mut_ptr(), events.len() as i32, -1) };
         if nfds < 0 {
@@ -64,6 +66,8 @@ impl EpollController {
         }
         Ok(nfds as usize)
     }
+
+    // Gère l'ajout de nouvelles connexions entrantes. by sedia
 
     fn handle_new_connection(&mut self, listener: &TcpListener) -> std::io::Result<()> {
         match listener.accept() {
@@ -79,6 +83,8 @@ impl EpollController {
         Ok(())
     }
 
+
+    //ici je traite les données cliients connectés
     fn handle_client_data(&mut self, fd: RawFd) -> std::io::Result<()> {
         if let Some(mut stream) = self.connections.get_mut(&fd) {
             let mut buffer = [0u8; 1024];
