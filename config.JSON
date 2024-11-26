@@ -1,0 +1,40 @@
+{
+    "server": [
+      {
+        "server_address": "127.0.0.1",
+        "ports": [8080, 8081],
+        "default_server_name": "localhost",
+        "error_pages": {
+          "400": "./errors/400.html",
+          "403": "./errors/403.html",
+          "404": "./errors/404.html",
+          "500": "./errors/500.html"
+        },
+        "client_body_limit": 1048576,
+        "routes": [
+          {
+            "path": "/test",
+            "methods": ["GET", "POST"],
+            "root_directory": "/usr/Desktop",
+            "default_file": "index.html",
+            "cgi": {
+              ".py": "/usr/bin/python3",
+              ".php": "/usr/bin/php"
+            },
+            "directory_listing": false,
+            "redirection": {
+              "enabled": true,
+              "to": "/new_test"
+            }
+          },
+          {
+            "path": "/uploads",
+            "methods": ["POST"],
+            "root_directory": "/var/uploads",
+            "directory_listing": true
+          }
+        ]
+      }
+    ]
+  }
+  
