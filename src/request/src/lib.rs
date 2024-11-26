@@ -1,30 +1,46 @@
-pub  mod request;
+pub mod request;
+
 use std::collections::HashMap;
+use std::str;
 
 pub struct Request {
     pub method: String,
     pub path: String,
     pub headers: HashMap<String, String>,
+    pub body: Option<String>,
 }
 
 impl Request {
-    pub fn parse(buffer: &[u8]) -> Option<Self> {
-        let request = String::from_utf8_lossy(buffer);
+    pub fn parse(buffer: &[u8]) -> Option<Request> {
+        let request = str::from_utf8(buffer).ok()?;
         let mut lines = request.lines();
 
-        let start_line = lines.next()?;
-        let mut parts = start_line.split_whitespace();
+        // Lire la première ligne de la requête
+        let first_line = lines.next()?;
+        let mut parts = first_line.split_whitespace();
         let method = parts.next()?.to_string();
         let path = parts.next()?.to_string();
 
-        let headers = lines
-            .take_while(|line| !line.is_empty())
-            .filter_map(|line| {
-                let mut parts = line.splitn(2, ": ");
-                Some((parts.next()?.to_string(), parts.next()?.to_string()))
-            })
-            .collect();
+        // Lire les en-têtes
+        let mut headers = HashMap::new();
+        while let Some(line) = lines.next() {
+            if line.is_empty() {
+                break;
+            }
+            let mut header_parts = line.splitn(2, ':');
+            if let (Some(name), Some(value)) = (header_parts.next(), header_parts.next()) {
+                headers.insert(name.trim().to_string(), value.trim().to_string());
+            }
+        }
 
-        Some(Request { method, path, headers })
+        // Lire le corps (si présent)
+        let body = lines.next().map(|line| line.to_string());
+
+        Some(Request {
+            method,
+            path,
+            headers,
+            body,
+        })
     }
 }

@@ -96,7 +96,7 @@ impl EpollController {
                 }
                 Ok(bytes_read) => {
                     if let Some(request) = Request::parse(&buffer[..bytes_read]) {
-                        let response = Response::new(200, &format!("Vous avez demandé : {}", request.path));
+                        let response = Response::new(200, format!("Vous avez demandé : {}", request.path));
                         stream.write_all(response.to_http().as_bytes())?;
                     }
                 }
