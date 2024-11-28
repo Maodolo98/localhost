@@ -3,9 +3,10 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::{AsRawFd, RawFd};
+use std::path::Path;
 use request::Request;
 use response::Response;
-use std::ptr;
+use std::{fs, ptr};
 
 pub struct EpollController {
     epoll_fd: RawFd,
@@ -86,54 +87,58 @@ impl EpollController {
 
     //ici je traite les données cliients connectés
     fn handle_client_data(&mut self, fd: RawFd) -> std::io::Result<()> {
-        // Extraire le flux mutablement
-        if let Some(mut stream) = self.connections.remove(&fd) {
-            let mut buffer = [0u8; 1024];
+        if let Some(mut stream) = self.connections.get_mut(&fd) {
+            let mut buffer = [0u8; 4096]; // Augmenter la taille si nécessaire
             match stream.read(&mut buffer) {
                 Ok(0) => {
-                    // Déconnexion du client
+                    // Déconnexion
+                    self.connections.remove(&fd);
                     println!("Client déconnecté");
                 }
                 Ok(bytes_read) => {
                     if let Some(request) = Request::parse(&buffer[..bytes_read]) {
-                        println!("Requête reçue pour : {}", request.path);
-    
-                        // Appeler la méthode pour servir un fichier statique
-                        let response = self.serve_static_file(&request.path);
-    
-                        // Écrire la réponse dans le flux client
-                        stream.write_all(response.to_http().as_bytes())?;
+                        if let Some(request) = Request::parse(&buffer[..bytes_read]) {
+                            // Ici, nous gérons la réponse, mais en déplaçant la logique de lecture de fichier dans une méthode séparée.
+                            let response = self.handle_request(&request);
+                            stream.write_all(response.to_http().as_bytes())?;
+                        } else {
+                            eprintln!("Requête invalide reçue !");
+                        }
+                    } else {
+                        eprintln!("Requête invalide reçue !");
                     }
                 }
                 Err(e) => eprintln!("Erreur de lecture : {}", e),
             }
-            // Réinsérer le flux dans la collection après usage
-            self.connections.insert(fd, stream);
         }
         Ok(())
     }
-    
-    pub fn serve_static_file(&self, path: &str) -> Response {
-        // Répertoire racine pour les fichiers statiques
-        let root_directory = "templates"; // Remplace ce chemin si nécessaire
-        let full_path = format!("{}/{}", root_directory, "index.html");
-        println!("sedia{}", full_path);
+   
 
-        // Vérifier si le fichier existe et lire son contenu
-        match std::fs::read_to_string(&full_path) {
-            Ok(content) => {
-                // Déterminer le type MIME (ajustable avec utils)
-                let mime_type = utils::get_mime_type(&full_path);
+    fn handle_request(&self, request: &Request) -> Response {
+        match request.path.as_str() {
+            "/" => self.serve_file("templates/index.html"),
+            _ => self.serve_file(&format!("templates{}", request.path)),
+        }
+    }
 
-                // Retourner une réponse HTTP 200 avec le contenu
-                let mut response = Response::new(200, content);
-                response.headers.push(("Content-Type".to_string(), mime_type.to_string()));
-                response
-            }
-            Err(_) => {
-                // Si le fichier n'existe pas, retourner une réponse 404
-                Response::new(404, "File Not Found".to_string())
-            }
+    // Cette fonction effectue uniquement une lecture du fichier, donc elle peut emprunter immuablement `self`.
+    fn serve_file(&self, path: &str) -> Response {
+        use std::fs;
+        use std::path::Path;
+        
+        let file_path = Path::new(path);
+        
+        if file_path.exists() && file_path.is_file() {
+            let mut file = fs::File::open(file_path).expect("Impossible d'ouvrir le fichier");
+            let mut content = String::new();
+            file.read_to_string(&mut content).expect("Impossible de lire le fichier");
+
+            // Retourner la réponse avec le contenu du fichier
+            Response::new(200, content)
+        } else {
+            // Si le fichier n'existe pas, renvoyer une erreur 404
+            Response::new(404, "Fichier non trouvé".to_string())
         }
     }
 
