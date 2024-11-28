@@ -9,9 +9,9 @@ pub struct Request {
     pub headers: HashMap<String, String>,
     pub body: Option<String>,
 }
-
 impl Request {
     pub fn parse(buffer: &[u8]) -> Option<Request> {
+        // Convertir le buffer en chaîne UTF-8
         let request = str::from_utf8(buffer).ok()?;
         let mut lines = request.lines();
 
@@ -21,26 +21,31 @@ impl Request {
         let method = parts.next()?.to_string();
         let path = parts.next()?.to_string();
 
+        // Valider la méthode HTTP (facultatif)
+        if !["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"].contains(&method.as_str()) {
+            eprintln!("Méthode HTTP non supportée : {}", method);
+            return None;
+        }
+
         // Lire les en-têtes
         let mut headers = HashMap::new();
-        while let Some(line) = lines.next() {
+        for line in &mut lines {
             if line.is_empty() {
-                break;
+                break; // Fin des en-têtes
             }
-            let mut header_parts = line.splitn(2, ':');
-            if let (Some(name), Some(value)) = (header_parts.next(), header_parts.next()) {
+            if let Some((name, value)) = line.split_once(':') {
                 headers.insert(name.trim().to_string(), value.trim().to_string());
             }
         }
 
-        // Lire le corps (si présent)
-        let body = lines.next().map(|line| line.to_string());
+        // Lire le corps de la requête (s'il y en a un)
+        let body: String = lines.collect::<Vec<_>>().join("\n");
 
         Some(Request {
             method,
             path,
             headers,
-            body,
+            body: if body.is_empty() { None } else { Some(body) },
         })
     }
 }

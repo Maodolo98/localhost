@@ -16,6 +16,7 @@ dependencies = [
  "libc",
  "request",
  "response",
+ "utils",
 ]
 
 [[package]]

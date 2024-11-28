@@ -13,9 +13,9 @@
         "client_body_limit": 1048576,
         "routes": [
           {
-            "path": "/test",
+            "path": "/",
             "methods": ["GET", "POST"],
-            "root_directory": "/usr/Desktop",
+            "root_directory": "templates",
             "default_file": "index.html",
             "cgi": {
               ".py": "/usr/bin/python3",
