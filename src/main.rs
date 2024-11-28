@@ -1,26 +1,27 @@
-use std::env;
-
 use server::start_servers;
 use utils::*;
 
 fn main() {
-    // let ports = vec![8080, 8081]; 
-  
-    // server::start_servers(&ports)?;
-
-    // Ok(())
-    let current_dir = env::current_dir().expect("Failed to get current directory");
-    println!("Répertoire courant: {}", current_dir.display());
-
-
     let config_path = "config.JSON";
-    match load_config(config_path) {
-        Ok(config) => {
-            println!("Configuration chargée : {:?}", config);
-            // Passez les paramètres à votre serveur
-        }
+    let config= match load_config(config_path) {
+        Ok(config) => config,
         Err(e) => {
             eprintln!("Erreur lors du chargement du fichier de configuration : {}", e);
+            return;
+        }
+    };
+
+       for server in config.server {
+        let address = server.server_address; 
+        let ports = server.ports; 
+
+        println!("Démarrage du serveur sur {} pour les ports {:?}", address, ports);
+
+        
+        if let Err(e) = start_servers(&ports) {
+            eprintln!("Erreur lors du démarrage des serveurs : {}", e);
         }
     }
+
+  
 }
