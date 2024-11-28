@@ -1,8 +1,8 @@
 {
     "server": [
       {
-        "server_address": "127.0.0.1",
-        "ports": [8080, 8081],
+       "server_address": "localhost",
+        "ports": [8080],
         "default_server_name": "localhost",
         "error_pages": {
           "400": "./errors/400.html",

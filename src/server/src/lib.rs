@@ -3,14 +3,14 @@ pub mod  server;
 use std::{net::TcpListener, thread};
 use controller::EpollController;
 
-pub fn start_servers(ports: &[u16]) -> std::io::Result<()> {
+pub fn start_servers(address: &str, ports: &[u16]) -> std::io::Result<()> {
     let mut threads = vec![];
 
     for &port in ports {
-        let listener = TcpListener::bind(("127.0.0.1", port))?;
+        let listener = TcpListener::bind((address, port))?;
         listener.set_nonblocking(true)?;
 
-        println!("Serveur démarré sur http://127.0.0.1:{}", port);
+        println!("Serveur démarré sur http://{}:{}", address, port);
 
         let handle = thread::spawn(move || {
             let mut controller = EpollController::new().expect("Échec de la création d'EpollController");
