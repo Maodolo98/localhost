@@ -125,8 +125,8 @@ impl EpollController {
             },
                 path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
                 path if path.ends_with(".png") || path.ends_with(".jpg") => {
-                    let response=self.serve_file(&format!("src/templates/assets{}", path));
-                    print!("ciioooo{}", &format!("src/templates/assets{}", path));
+                    let response    =self.serve_file(&format!("src/{}", path));
+                    print!("ciioooo{}", &format!("src/templates{}", path));
                     response
             },
                 _ => Response::new(404, "Fichier non trouvé".to_string().into()),
