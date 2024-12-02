@@ -85,42 +85,51 @@ impl EpollController {
     }
 
 
-    //ici je traite les données cliients connectés
     fn handle_client_data(&mut self, fd: RawFd) -> std::io::Result<()> {
-        if let Some(mut stream) = self.connections.get_mut(&fd) {
-            let mut buffer = [0u8; 4096]; // Augmenter la taille si nécessaire
+        // Retirer la connexion du HashMap pour éviter les emprunts mutables ultérieurs
+        if let Some(mut stream) = self.connections.remove(&fd) {
+            let mut buffer = [0u8; 4096];
             match stream.read(&mut buffer) {
                 Ok(0) => {
                     // Déconnexion
-                    self.connections.remove(&fd);
                     println!("Client déconnecté");
                 }
                 Ok(bytes_read) => {
                     if let Some(request) = Request::parse(&buffer[..bytes_read]) {
-                        if let Some(request) = Request::parse(&buffer[..bytes_read]) {
-                            // Ici, nous gérons la réponse, mais en déplaçant la logique de lecture de fichier dans une méthode séparée.
-                            let response = self.handle_request(&request);
-                            stream.write_all(response.to_http().as_bytes())?;
-                        } else {
-                            eprintln!("Requête invalide reçue !");
-                        }
+                        // Appeler `handle_request` avec un emprunt immuable sur `self`
+                        let response = self.handle_request(&request);
+    
+                        // Écrire la réponse dans le flux
+                        stream.write_all(response.to_http().as_bytes())?;
                     } else {
                         eprintln!("Requête invalide reçue !");
                     }
                 }
                 Err(e) => eprintln!("Erreur de lecture : {}", e),
             }
+    
+            // Remettre la connexion dans le HashMap après traitement
+            self.connections.insert(fd, stream);
         }
         Ok(())
     }
-   
-
+    
     fn handle_request(&self, request: &Request) -> Response {
         match request.path.as_str() {
-            "/" => self.serve_file("templates/index.html"),
-            _ => self.serve_file(&format!("templates{}", request.path)),
+           
+                "/" => self.serve_file("src/templates/index.html"),
+                path if path.ends_with(".css") => {
+                   let reponse = self.serve_file(&format!("src/templates{}", path));
+                    println!("ici{}",&format!("src/templates{}", path));
+                    reponse
+            },
+                path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
+                path if path.ends_with(".png") || path.ends_with(".jpg") => self.serve_file(&format!("templates{}", path)),
+                _ => Response::new(404, "Fichier non trouvé".to_string()),
+            
         }
     }
+    
 
     // Cette fonction effectue uniquement une lecture du fichier, donc elle peut emprunter immuablement `self`.
     fn serve_file(&self, path: &str) -> Response {
@@ -128,17 +137,32 @@ impl EpollController {
         use std::path::Path;
         
         let file_path = Path::new(path);
-        
-        if file_path.exists() && file_path.is_file() {
-            let mut file = fs::File::open(file_path).expect("Impossible d'ouvrir le fichier");
-            let mut content = String::new();
-            file.read_to_string(&mut content).expect("Impossible de lire le fichier");
 
-            // Retourner la réponse avec le contenu du fichier
-            Response::new(200, content)
+        if file_path.exists() && file_path.is_file() {
+            let content = fs::read_to_string(file_path).expect("Impossible de lire le fichier");
+            let content_type = Self::get_content_type(path); // Appelle une fonction pour détecter le type MIME
+            let mut response = Response::new(200, content);
+            response.headers.push(("Content-Type".to_string(), content_type)); // Ajoute l'en-tête Content-Type
+            response
         } else {
-            // Si le fichier n'existe pas, renvoyer une erreur 404
             Response::new(404, "Fichier non trouvé".to_string())
+        }
+    }
+
+
+    fn get_content_type(path: &str) -> String {
+        if path.ends_with(".html") {
+            "text/html".to_string()
+        } else if path.ends_with(".css") {
+            "text/css".to_string()
+        } else if path.ends_with(".js") {
+            "application/javascript".to_string()
+        } else if path.ends_with(".png") {
+            "image/png".to_string()
+        } else if path.ends_with(".jpg") || path.ends_with(".jpeg") {
+            "image/jpeg".to_string()
+        } else {
+            "application/octet-stream".to_string() // Type par défaut
         }
     }
 
