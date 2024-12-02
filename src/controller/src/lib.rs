@@ -124,32 +124,44 @@ impl EpollController {
                     reponse
             },
                 path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
-                path if path.ends_with(".png") || path.ends_with(".jpg") => self.serve_file(&format!("src/templates/assets{}", path)),
+                path if path.ends_with(".png") || path.ends_with(".jpg") => {
+                    let response=self.serve_file(&format!("src/templates/assets{}", path));
+                    print!("ciioooo{}", &format!("src/templates/assets{}", path));
+                    response
+            },
                 _ => Response::new(404, "Fichier non trouvé".to_string().into()),
             
         }
     }
     
-
-    // Cette fonction effectue uniquement une lecture du fichier, donc elle peut emprunter immuablement `self`.
     fn serve_file(&self, path: &str) -> Response {
         let file_path = Path::new(path);
-
+    
         if file_path.exists() && file_path.is_file() {
-            // Lire le fichier comme des bytes, surtout pour les images et les fichiers binaires
-            match fs::read(file_path) {
-                Ok(content) => {
-                    let content_type = Self::get_content_type(path); // Appelle une fonction pour détecter le type MIME
-                    let mut response = Response::new(200, content); // Le corps de la réponse sera les bytes du fichier
-                    response.headers.push(("Content-Type".to_string(), content_type)); // Ajoute l'en-tête Content-Type
+            match std::fs::File::open(file_path) {
+                Ok(mut file) => {
+                    let mut content = Vec::new();
+                    if let Err(e) = file.read_to_end(&mut content) {
+                        eprintln!("Erreur lors de la lecture du fichier: {}", e);
+                        return Response::new(500, "Erreur serveur".to_string().into());
+                    }
+    
+                    let content_type = Self::get_content_type(path);
+                    let mut response = Response::new(200, content); // Le corps de la réponse est en bytes
+                    response.headers.push(("Content-Type".to_string(), content_type));
                     response
                 }
-                Err(_) => Response::new(404, "Impossible de lire le fichier".to_string().into_bytes()),
+                Err(e) => {
+                    eprintln!("Erreur d'ouverture du fichier: {}", e);
+                    Response::new(404, "Fichier non trouvé".to_string().into())
+                }
             }
         } else {
-            Response::new(404, "Fichier non trouvé".to_string().into_bytes())
+            eprintln!("Fichier non trouvé: {}", path);
+            Response::new(404, "page non trouvé".to_string().into())
         }
     }
+    
 
     // Fonction pour obtenir le type MIME en fonction de l'extension du fichier
     fn get_content_type(path: &str) -> String {
