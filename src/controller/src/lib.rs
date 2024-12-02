@@ -119,13 +119,13 @@ impl EpollController {
            
                 "/" => self.serve_file("src/templates/index.html"),
                 path if path.ends_with(".css") => {
-                   let reponse = self.serve_file(&format!("src/templates{}", path));
-                    println!("ici{}",&format!("src/templates{}", path));
+                   let reponse = self.serve_file(&format!("src/templates/static{}", path));
+                   
                     reponse
             },
                 path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
-                path if path.ends_with(".png") || path.ends_with(".jpg") => self.serve_file(&format!("templates{}", path)),
-                _ => Response::new(404, "Fichier non trouvé".to_string()),
+                path if path.ends_with(".png") || path.ends_with(".jpg") => self.serve_file(&format!("src/templates/assets{}", path)),
+                _ => Response::new(404, "Fichier non trouvé".to_string().into()),
             
         }
     }
@@ -133,23 +133,25 @@ impl EpollController {
 
     // Cette fonction effectue uniquement une lecture du fichier, donc elle peut emprunter immuablement `self`.
     fn serve_file(&self, path: &str) -> Response {
-        use std::fs;
-        use std::path::Path;
-        
         let file_path = Path::new(path);
 
         if file_path.exists() && file_path.is_file() {
-            let content = fs::read_to_string(file_path).expect("Impossible de lire le fichier");
-            let content_type = Self::get_content_type(path); // Appelle une fonction pour détecter le type MIME
-            let mut response = Response::new(200, content);
-            response.headers.push(("Content-Type".to_string(), content_type)); // Ajoute l'en-tête Content-Type
-            response
+            // Lire le fichier comme des bytes, surtout pour les images et les fichiers binaires
+            match fs::read(file_path) {
+                Ok(content) => {
+                    let content_type = Self::get_content_type(path); // Appelle une fonction pour détecter le type MIME
+                    let mut response = Response::new(200, content); // Le corps de la réponse sera les bytes du fichier
+                    response.headers.push(("Content-Type".to_string(), content_type)); // Ajoute l'en-tête Content-Type
+                    response
+                }
+                Err(_) => Response::new(404, "Impossible de lire le fichier".to_string().into_bytes()),
+            }
         } else {
-            Response::new(404, "Fichier non trouvé".to_string())
+            Response::new(404, "Fichier non trouvé".to_string().into_bytes())
         }
     }
 
-
+    // Fonction pour obtenir le type MIME en fonction de l'extension du fichier
     fn get_content_type(path: &str) -> String {
         if path.ends_with(".html") {
             "text/html".to_string()
@@ -165,6 +167,5 @@ impl EpollController {
             "application/octet-stream".to_string() // Type par défaut
         }
     }
-
 
 }
