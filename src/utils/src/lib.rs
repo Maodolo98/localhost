@@ -1,10 +1,10 @@
 pub mod config;
-use std::fs::{self, File};
+use std::fs::{self};
 use std::io;
 
 use config::Config;
 
-use crate::config::ServerConfig;
+
 
 pub fn load_config(path: &str) -> Result<Config, io::Error> {
     let file = fs::File::open(path)?;

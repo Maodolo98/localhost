@@ -6,7 +6,7 @@ use std::os::unix::io::{AsRawFd, RawFd};
 use std::path::Path;
 use request::Request;
 use response::Response;
-use std::{fs, ptr};
+use std::{fs};
 
 pub struct EpollController {
     epoll_fd: RawFd,
@@ -100,7 +100,7 @@ impl EpollController {
                         let response = self.handle_request(&request);
     
                         // Écrire la réponse dans le flux
-                        stream.write_all(response.to_http().as_bytes())?;
+                        stream.write_all(&response.to_http())?;
                     } else {
                         eprintln!("Requête invalide reçue !");
                     }
@@ -113,6 +113,9 @@ impl EpollController {
         }
         Ok(())
     }
+
+
+    //ici handle request permet de parser le fichier html necessaire pour un path donné
     
     fn handle_request(&self, request: &Request) -> Response {
         match request.path.as_str() {
@@ -137,29 +140,19 @@ impl EpollController {
     fn serve_file(&self, path: &str) -> Response {
         let file_path = Path::new(path);
     
-        if file_path.exists() && file_path.is_file() {
-            match std::fs::File::open(file_path) {
-                Ok(mut file) => {
-                    let mut content = Vec::new();
-                    if let Err(e) = file.read_to_end(&mut content) {
-                        eprintln!("Erreur lors de la lecture du fichier: {}", e);
-                        return Response::new(500, "Erreur serveur".to_string().into());
-                    }
-    
-                    let content_type = Self::get_content_type(path);
-                    let mut response = Response::new(200, content); // Le corps de la réponse est en bytes
-                    response.headers.push(("Content-Type".to_string(), content_type));
-                    response
-                }
-                Err(e) => {
-                    eprintln!("Erreur d'ouverture du fichier: {}", e);
-                    Response::new(404, "Fichier non trouvé".to_string().into())
-                }
+       if file_path.exists() && file_path.is_file() {
+        match fs::read(file_path) {
+            Ok(content) => {
+                let content_type = Self::get_content_type(path);
+                let mut response = Response::new(200, content);
+                response.headers.push(("Content-Type".to_string(), content_type)); // Ajouter le Content-Type approprié
+                response
             }
-        } else {
-            eprintln!("Fichier non trouvé: {}", path);
-            Response::new(404, "page non trouvé".to_string().into())
+            Err(_) => Response::new(500, b"Erreur interne du serveur".to_vec()),
         }
+    } else {
+        Response::new(404, b"Fichier non trouve:".to_vec())
+    }
     }
     
 
