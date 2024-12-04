@@ -5,10 +5,12 @@
         "ports": [8080],
         "default_server_name": "localhost",
         "error_pages": {
-          "400": "./errors/400.html",
-          "403": "./errors/403.html",
-          "404": "./errors/404.html",
-          "500": "./errors/500.html"
+          "400": "./errors/errors.html",
+          "403": "./errors/errors.html",
+          "404": "./errors/errors.html",
+          "405": "./errors/errors.html",
+          "413": "./errors/errors.html",
+          "500": "./errors/errors.html"
         },
         "client_body_limit": 1048576,
         "routes": [

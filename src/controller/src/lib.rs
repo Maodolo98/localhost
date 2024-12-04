@@ -1,12 +1,12 @@
-use libc::{epoll_create1, epoll_ctl, epoll_event, epoll_wait, EPOLL_CTL_ADD, EPOLLIN, EPOLLET};
+use libc::{epoll_create1, epoll_ctl, epoll_event, epoll_wait, EPOLLET, EPOLLIN, EPOLL_CTL_ADD};
+use request::Request;
+use response::Response;
 use std::collections::HashMap;
+use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::{AsRawFd, RawFd};
 use std::path::Path;
-use request::Request;
-use response::Response;
-use std::{fs};
 
 pub struct EpollController {
     epoll_fd: RawFd,
@@ -28,14 +28,14 @@ impl EpollController {
     pub fn run(&mut self, listener: TcpListener) -> std::io::Result<()> {
         // Ajouter le listener au epoll
         self.add_fd(listener.as_raw_fd(), (EPOLLIN | EPOLLET) as u32)?;
-    
+
         let mut events = vec![epoll_event { events: 0, u64: 0 }; 1024];
-    
+
         loop {
             let nfds = self.wait(&mut events)?;
             for n in 0..nfds {
                 let fd = events[n].u64 as RawFd;
-    
+
                 if fd == listener.as_raw_fd() {
                     // Nouvelle connexion
                     self.handle_new_connection(&listener)?;
@@ -46,10 +46,13 @@ impl EpollController {
             }
         }
     }
-    
+
     //ici add_fd : Ajoute un descripteur de fichier (fd) à epoll avec les événements à surveiller (par exemple, lecture ou écriture).
     fn add_fd(&self, fd: RawFd, events: u32) -> std::io::Result<()> {
-        let mut ev = epoll_event { events, u64: fd as u64 };
+        let mut ev = epoll_event {
+            events,
+            u64: fd as u64,
+        };
         let res = unsafe { epoll_ctl(self.epoll_fd, EPOLL_CTL_ADD, fd, &mut ev) };
         if res < 0 {
             eprintln!("Erreur epoll_ctl : Impossible d'ajouter le fd {}", fd);
@@ -61,7 +64,8 @@ impl EpollController {
     //Attend et renvoie les événements déclenchés. by sedia
 
     fn wait(&self, events: &mut [epoll_event]) -> std::io::Result<usize> {
-        let nfds = unsafe { epoll_wait(self.epoll_fd, events.as_mut_ptr(), events.len() as i32, -1) };
+        let nfds =
+            unsafe { epoll_wait(self.epoll_fd, events.as_mut_ptr(), events.len() as i32, -1) };
         if nfds < 0 {
             return Err(std::io::Error::last_os_error());
         }
@@ -84,7 +88,6 @@ impl EpollController {
         Ok(())
     }
 
-
     fn handle_client_data(&mut self, fd: RawFd) -> std::io::Result<()> {
         // Retirer la connexion du HashMap pour éviter les emprunts mutables ultérieurs
         if let Some(mut stream) = self.connections.remove(&fd) {
@@ -98,7 +101,7 @@ impl EpollController {
                     if let Some(request) = Request::parse(&buffer[..bytes_read]) {
                         // Appeler `handle_request` avec un emprunt immuable sur `self`
                         let response = self.handle_request(&request);
-    
+
                         // Écrire la réponse dans le flux
                         stream.write_all(&response.to_http())?;
                     } else {
@@ -107,54 +110,82 @@ impl EpollController {
                 }
                 Err(e) => eprintln!("Erreur de lecture : {}", e),
             }
-    
+
             // Remettre la connexion dans le HashMap après traitement
             self.connections.insert(fd, stream);
         }
         Ok(())
     }
 
-
     //ici handle request permet de parser le fichier html necessaire pour un path donné
-    
+
     fn handle_request(&self, request: &Request) -> Response {
         match request.path.as_str() {
-           
-                "/" => self.serve_file("src/templates/index.html"),
-                path if path.ends_with(".css") => {
-                   let reponse = self.serve_file(&format!("src/templates/static{}", path));
-                   
-                    reponse
-            },
-                path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
-                path if path.ends_with(".png") || path.ends_with(".jpg") => {
-                    let response    =self.serve_file(&format!("src/{}", path));
-                    print!("{}", &format!("src/templates{}", path));
-                    response
-            },
-                _ => Response::new(404, "Fichier non trouvé".to_string().into()),
-            
+            "/" => self.serve_file("src/templates/index.html"),
+            path if path.ends_with(".css") => {
+                self.serve_file(&format!("src/templates/static{}", path))
+            }
+            path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
+            path if path.ends_with(".png") || path.ends_with(".jpg") => {
+                self.serve_file(&format!("src/{}", path))
+            }
+            _ => {
+                // Renvoyer une page d'erreur générique avec le code 404
+                let error_page = self.generate_error_page(404);
+                Response::new(404, error_page.into())
+            }
         }
     }
-    
+
     fn serve_file(&self, path: &str) -> Response {
         let file_path = Path::new(path);
-    
-       if file_path.exists() && file_path.is_file() {
-        match fs::read(file_path) {
-            Ok(content) => {
-                let content_type = Self::get_content_type(path);
-                let mut response = Response::new(200, content);
-                response.headers.push(("Content-Type".to_string(), content_type)); // Ajouter le Content-Type approprié
-                response
+
+        if file_path.exists() && file_path.is_file() {
+            match fs::read(file_path) {
+                Ok(content) => {
+                    let content_type = Self::get_content_type(path);
+                    let mut response = Response::new(200, content);
+                    response
+                        .headers
+                        .push(("Content-Type".to_string(), content_type)); // Ajouter le Content-Type approprié
+                    response
+                }
+                Err(_) => Response::new(500, b"Erreur interne du serveur".to_vec()),
             }
-            Err(_) => Response::new(500, b"Erreur interne du serveur".to_vec()),
+        } else {
+            Response::new(404, b"Fichier non trouve:".to_vec())
         }
-    } else {
-        Response::new(404, b"Fichier non trouve:".to_vec())
     }
+
+
+    fn generate_error_page(&self, status_code: u16) -> String {
+        // Table des messages d'erreur
+        let error_messages: HashMap<u16, &str> = [
+            (400, "Requête incorrecte"),
+            (403, "Accès interdit"),
+            (404, "Page non trouvée"),
+            (405, "Méthode non autorisée"),
+            (413, "Payload trop volumineux"),
+            (500, "Erreur interne du serveur"),
+        ]
+        .iter()
+        .cloned()
+        .collect();
+
+        // Obtenir le message correspondant au code d'erreur
+        let status_message = error_messages
+            .get(&status_code)
+            .unwrap_or(&"Erreur inconnue");
+
+        // Charger le template de la page d'erreur
+        let template = fs::read_to_string("src/templates/errors/errors.html")
+            .unwrap_or_else(|_| "Erreur interne du serveur".to_string());
+
+        // Remplacer les placeholders dans le template
+        template
+            .replace("{{status_code}}", &status_code.to_string())
+            .replace("{{status_message}}", status_message)
     }
-    
 
     // Fonction pour obtenir le type MIME en fonction de l'extension du fichier
     fn get_content_type(path: &str) -> String {
@@ -172,5 +203,4 @@ impl EpollController {
             "application/octet-stream".to_string() // Type par défaut
         }
     }
-
 }
