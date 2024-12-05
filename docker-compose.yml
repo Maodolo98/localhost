@@ -1,0 +1,16 @@
+version: "3.9"
+
+services:
+  rust-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080" # Exposer le port 8080 sur l'hôte (ajustez si nécessaire)
+    volumes:
+      - ./config.JSON:/usr/src/app/config.JSON # Monter le fichier de configuration
+      - ./templates:/usr/src/app/templates    # Monter les templates HTML
+      - ./errors:/usr/src/app/errors          # Monter les pages d'erreurs
+    environment:
+      - RUST_LOG=info # Optionnel : Ajouter des logs pour déboguer
+    restart: always
