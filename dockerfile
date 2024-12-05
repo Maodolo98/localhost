@@ -1,33 +1,21 @@
-FROM rust:latest AS builder
-
+# Étape 1 : Construire l'application
+FROM rust:1.73 as builder
 
 WORKDIR /usr/src/app
+COPY . .  
 
-
-COPY . .
-
-# Construire le binaire en mode release
 RUN cargo build --release
 
-# Étape 2 : Création de l'image minimale pour l'exécution
-FROM ubuntu:22.04
-
-
-RUN apt-get update && apt-get install -y \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
+# Étape 2 : Image finale avec Rust et Cargo
+FROM rust:1.73
 
 WORKDIR /usr/src/app
 
+# Copier tout le projet pour exécuter avec `cargo run`
+COPY --from=builder /usr/src/app /usr/src/app
 
-COPY --from=builder /usr/src/app/target/release/localhost /usr/local/bin/server
-
-# Copier les dossiers nécessaires
-COPY ./config.JSON ./config.JSON
-
-
+# Exposer le port utilisé par votre serveur
 EXPOSE 8080
 
-
-CMD ["server", "--config", "/usr/src/app/config.JSON"]
+# Commande pour démarrer le serveur
+CMD ["cargo", "run", "--release"]

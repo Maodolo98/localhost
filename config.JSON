@@ -1,7 +1,7 @@
 {
     "server": [
       {
-       "server_address": "localhost",
+       "server_address": "0.0.0.0",
         "ports": [8080],
         "default_server_name": "localhost",
         "error_pages": {

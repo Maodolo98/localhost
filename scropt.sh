@@ -20,9 +20,6 @@ echo "Démarrage du conteneur Docker..."
 docker run -d \
   --name $CONTAINER_NAME \
   -p 8080:8080 \
-  -v $(pwd)/config.json:/usr/src/app/config.json \
-  -v $(pwd)/templates:/usr/src/app/templates \
-  -v $(pwd)/errors:/usr/src/app/errors \
   $IMAGE_NAME
 
 # Afficher les logs du conteneur
