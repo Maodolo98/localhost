@@ -123,11 +123,16 @@ impl EpollController {
         match request.path.as_str() {
             "/" => self.serve_file("src/templates/index.html"),
             path if path.ends_with(".css") => {
+                // Serve CSS files from the static directory
                 self.serve_file(&format!("src/templates/static{}", path))
             }
             path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
             path if path.ends_with(".png") || path.ends_with(".jpg") => {
                 self.serve_file(&format!("src/{}", path))
+            }
+            path if path == "src/templates/errors{}" => {
+                // Serve the 404 CSS file specifically
+                self.serve_file("src/templates/static/404.css")
             }
             _ => {
                 // Renvoyer une page d'erreur générique avec le code 404
@@ -136,6 +141,7 @@ impl EpollController {
             }
         }
     }
+    
 
     fn serve_file(&self, path: &str) -> Response {
         let file_path = Path::new(path);
