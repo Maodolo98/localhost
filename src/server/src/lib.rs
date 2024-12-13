@@ -10,7 +10,7 @@ pub fn start_servers(address: &str, ports: &[u16]) -> std::io::Result<()> {
         let listener = TcpListener::bind((address, port))?;
         listener.set_nonblocking(true)?;
 
-        println!("Serveur démarré sur http://{}:{}", address, port);
+        println!("Serveur démarré sur http://{}:{}", "localhost", port);
 
         let handle = thread::spawn(move || {
             let mut controller = EpollController::new().expect("Échec de la création d'EpollController");

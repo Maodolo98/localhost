@@ -25,7 +25,7 @@ impl Request {
         if !["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"].contains(&method.as_str()) {
             eprintln!("Méthode HTTP non supportée : {}", method);
             return None;
-        }
+        } 
 
         // Lire les en-têtes
         let mut headers = HashMap::new();

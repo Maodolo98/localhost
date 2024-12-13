@@ -1,9 +1,7 @@
 @import url("https://fonts.googleapis.com/css?family=Fira+Sans");
 /*Variables*/
 .left-section .inner-content {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  max-width: 400px;
 }
 
 * {
@@ -63,7 +61,11 @@ body {
 }
 
 .left-section {
-  width: 40%;
+  display: flex;
+  justify-content: center; /* Centre horizontalement */
+  align-items: center;    /* Centre verticalement */
+  height: 100%;           /* Assurez-vous que la section occupe toute la hauteur disponible */
+  text-align: center;     /* Centre le texte et les éléments enfants */
 }
 @media (max-width: 770px) {
   .left-section {
@@ -171,4 +173,19 @@ body {
   100% {
     text-shadow: 0 0 1rem #fefefe;
   }
+}
+
+.go-back-btn {
+  background-color: #5B3E2B; /* Couleur de fond */
+  color: white; /* Couleur du texte */
+  padding: 10px 20px;
+  border: none;
+  border-radius: 5px;
+  font-size: 16px;
+  cursor: pointer;
+  margin-top: 20px;
+}
+
+.go-back-btn:hover {
+  background-color: #0C0E10; /* Couleur au survol */
 }
