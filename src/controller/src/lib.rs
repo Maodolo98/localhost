@@ -134,7 +134,7 @@ impl EpollController {
             }
             path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
             path if path.ends_with(".png") || path.ends_with(".jpg") => {
-                self.serve_file(&format!("src/{}", path))
+                self.serve_file(&format!("src/templates{}", path))
             }
             _ => {
                 // Renvoyer une page d'erreur générique avec le code 404

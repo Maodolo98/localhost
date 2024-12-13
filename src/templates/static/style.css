@@ -11,7 +11,7 @@
     font-family: 'Arial', sans-serif;
     background-color: #f0f8ff; /* Blanc avec une touche de bleu */
     color: #333;
-    background-image: url("templates/assets/back.jpg");
+    background-image: url("../assets/back.jpg");
     background-repeat: no-repeat;
     background-size: cover;
     background-position: center center;
