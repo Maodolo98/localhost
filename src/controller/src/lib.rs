@@ -103,6 +103,7 @@ impl EpollController {
                         // Appeler `handle_request` avec un emprunt immuable sur `self`
                         response = self.handle_request(&request);
                         // Écrire la réponse dans le flux
+
                     } else {
                         // Cas d'une requête invalide (400 Bad Request)
                         let error_page = self.generate_error_page(400);
@@ -159,7 +160,12 @@ impl EpollController {
                 Err(_) => Response::new(500, b"Erreur interne du serveur".to_vec()),
             }
         } else {
-            Response::new(404, b"Fichier non trouve:".to_vec())
+            // Cas d'une requête invalide (400 Bad Request)
+            let error_page = self.generate_error_page(500);
+                        
+            let response=Response::new(500, error_page.into());
+            response
+        
         }
     }
 
