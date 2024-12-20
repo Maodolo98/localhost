@@ -7,7 +7,7 @@ pub struct Request {
     pub method: String,
     pub path: String,
     pub headers: HashMap<String, String>,
-    pub body: Option<String>,
+    pub body: Option<Vec<u8>>,
 }
 impl Request {
     pub fn parse(buffer: &[u8]) -> Option<Request> {
@@ -25,7 +25,7 @@ impl Request {
         if !["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"].contains(&method.as_str()) {
             eprintln!("Méthode HTTP non supportée : {}", method);
             return None;
-        } 
+        }
 
         // Lire les en-têtes
         let mut headers = HashMap::new();
@@ -39,7 +39,7 @@ impl Request {
         }
 
         // Lire le corps de la requête (s'il y en a un)
-        let body: String = lines.collect::<Vec<_>>().join("\n");
+        let body: Vec<u8> = lines.collect::<Vec<_>>().join("\n").into_bytes();
 
         Some(Request {
             method,

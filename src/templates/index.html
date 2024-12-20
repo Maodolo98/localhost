@@ -71,7 +71,7 @@
         <div class="content">
 
             <div class="input-div">
-                <input class="input" name="file" type="file">
+                <input class="input" name="file" type="file" accept=".py,.php" id="file-input">
                 <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" stroke-linejoin="round"
                     stroke-linecap="round" viewBox="0 0 24 24" stroke-width="2" fill="none" stroke="currentColor"
                     class="icon">
@@ -82,7 +82,8 @@
                 </svg>
 
             </div>
-            <label for="input">upload file</label>
+            <label for="file-input">upload file</label>
+           
         </div>
     </div>
 
@@ -96,6 +97,60 @@
             const sidebar = document.querySelector('.sidebar');
             sidebar.classList.toggle('active');
         }
+
+        document.getElementById('file-input').addEventListener('change', function () {
+    const fileInput = this;
+    const file = fileInput.files[0];
+    const allowedExtensions = ['.py', '.php'];
+
+    if (!file) {
+        alert('Please select a file.');
+        return;
+    }
+
+    const fileExtension = file.name.substring(file.name.lastIndexOf('.'));
+    if (!allowedExtensions.includes(fileExtension)) {
+        alert('Only .py and .php files are allowed.');
+        return;
+    }
+
+    // Read the file content
+    const reader = new FileReader();
+    reader.onload = function (event) {
+        const fileContent = event.target.result;
+
+        // Prepare the payload
+        const payload = {
+            fileName: file.name,
+            fileContent: fileContent
+        };
+
+        // Send the payload to the backend
+        fetch('/upload', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+        })
+            .then(response => {
+                if (response.ok) {
+                    location.reload;
+                }else{
+                    alert("fqiled")
+                }
+            })
+    };
+
+    reader.onerror = function () {
+        console.error('Error reading file:', reader.error);
+        alert('An error occurred while reading the file.');
+    };
+
+    reader.readAsText(file); // Read the file as plain text
+});
+
+
     </script>
 
 </body>

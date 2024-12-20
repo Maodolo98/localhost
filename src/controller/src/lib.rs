@@ -103,30 +103,28 @@ impl EpollController {
                         // Appeler `handle_request` avec un emprunt immuable sur `self`
                         response = self.handle_request(&request);
                         // Écrire la réponse dans le flux
-
                     } else {
                         // Cas d'une requête invalide (400 Bad Request)
                         let error_page = self.generate_error_page(400);
-                        
-                        response=Response::new(400, error_page.into());
+
+                        response = Response::new(400, error_page.into());
                     }
                     stream.write_all(&response.to_http())?;
                 }
                 Err(e) => eprintln!("Erreur de lecture : {}", e),
             }
-    
+
             // Remettre la connexion dans le HashMap après traitement
             self.connections.insert(fd, stream);
         }
         Ok(())
     }
-    
-    
 
     //ici handle request permet de parser le fichier html necessaire pour un path donné
 
     fn handle_request(&self, request: &Request) -> Response {
         match request.path.as_str() {
+            "/upload" if request.method == "POST" => self.handle_upload(&request),
             "/" => self.serve_file("src/templates/index.html"),
             path if path.ends_with(".css") => {
                 // Serve CSS files from the static directory
@@ -134,13 +132,56 @@ impl EpollController {
             }
             path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
             path if path.ends_with(".png") || path.ends_with(".jpg") => {
-                self.serve_file(&format!("src/templates{}", path))
+                self.serve_file(&format!("src/{}", path))
             }
             _ => {
                 // Renvoyer une page d'erreur générique avec le code 404
                 let error_page = self.generate_error_page(404);
                 Response::new(404, error_page.into())
             }
+        }
+    }
+    fn handle_upload(&self, request: &Request) -> Response {
+        // Parse the JSON payload from the request body
+        if let Some(ref body) = request.body {
+            match serde_json::from_slice::<serde_json::Value>(body) {
+                Ok(json_payload) => {
+                    println!("ici {:?}", json_payload);
+                    // Extract file name and content from the JSON payload
+                    let file_name = json_payload["fileName"].as_str();
+                    let file_content = json_payload["fileContent"].as_str();
+
+                    if let (Some(file_name), Some(file_content)) = (file_name, file_content) {
+                        // Construct the file path
+                        let upload_path = format!("src/templates/upd1/{}", file_name);
+
+                        // Attempt to write the file content to the specified path
+                        if let Err(e) = std::fs::write(&upload_path, file_content) {
+                            eprintln!("Error writing to file: {}", e);
+                            println!("la {:?}",e);
+                            return Response::new(500, b"Internal server error".to_vec());
+                        }
+
+                        // Return a success response
+                        Response::new(200, b"File uploaded and saved successfully".to_vec())
+                    } else {
+                        // Missing file name or content in the payload
+                        let error_message = "Invalid payload: Missing fileName or fileContent";
+                        eprintln!("{}", error_message);
+                        Response::new(400, error_message.as_bytes().to_vec())
+                    }
+                }
+                Err(e) => {
+                    // Failed to parse JSON
+                    eprintln!("Error parsing JSON payload: {}", e);
+                    Response::new(400, b"Invalid JSON payload".to_vec())
+                }
+            }
+        } else {
+            // Return an error if the body is missing
+            let error_message = "Missing request body";
+            eprintln!("{}", error_message);
+            Response::new(400, error_message.as_bytes().to_vec())
         }
     }
 
@@ -162,10 +203,9 @@ impl EpollController {
         } else {
             // Cas d'une requête invalide (400 Bad Request)
             let error_page = self.generate_error_page(500);
-                        
-            let response=Response::new(500, error_page.into());
+
+            let response = Response::new(500, error_page.into());
             response
-        
         }
     }
 

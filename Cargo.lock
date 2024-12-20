@@ -16,6 +16,8 @@ dependencies = [
  "libc",
  "request",
  "response",
+ "serde",
+ "serde_json",
  "utils",
 ]
 
