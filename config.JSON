@@ -34,6 +34,12 @@
             "methods": ["POST"],
             "root_directory": "/var/uploads",
             "directory_listing": true
+          },
+          {
+            "path": "/test",
+            "methods": ["POST"],
+            "root_directory": "/var/uploads",
+            "directory_listing": true
           }
         ]
       }

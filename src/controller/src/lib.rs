@@ -1,3 +1,4 @@
+use config::RouteConfig;
 use libc::{epoll_create1, epoll_ctl, epoll_event, epoll_wait, EPOLLET, EPOLLIN, EPOLL_CTL_ADD};
 use request::Request;
 use response::Response;
@@ -7,6 +8,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::{AsRawFd, RawFd};
 use std::path::Path;
+use utils::*;
 
 pub struct EpollController {
     epoll_fd: RawFd,
@@ -123,6 +125,25 @@ impl EpollController {
     //ici handle request permet de parser le fichier html necessaire pour un path donné
 
     fn handle_request(&self, request: &Request) -> Response {
+
+        let config_path = "config.JSON";
+    let config = match load_config(config_path) {
+        Ok(config) => config,
+        Err(_) => {
+            panic!("Erreur lors du chargement du fichier de configuration");
+        }
+    };
+
+    // Charger les routes depuis la configuration
+    let mut routes: Vec<RouteConfig> = vec![];
+    for server in config.server {
+        let server_routes = server.routes;
+        if server_routes.is_empty() {
+            eprintln!("Aucune route définie dans la configuration.");
+            panic!("Aucune route définie");
+        }
+        routes.extend(server_routes);
+    }
         match request.path.as_str() {
             "/upload" if request.method == "POST" => self.handle_upload(&request),
             "/" => self.serve_file("src/templates/index.html"),
@@ -134,13 +155,65 @@ impl EpollController {
             path if path.ends_with(".png") || path.ends_with(".jpg") => {
                 self.serve_file(&format!("src/{}", path))
             }
-            _ => {
+           /*  _ => {
                 // Renvoyer une page d'erreur générique avec le code 404
                 let error_page = self.generate_error_page(404);
                 Response::new(404, error_page.into())
+            } */
+            path => {
+                // Vérifier si le chemin existe dans les configurations
+                if let Some(route) = routes.iter().find(|r| path.starts_with(&r.path)) {
+                    if let Some(root_directory) = &route.root_directory {
+                        let relative_path = path.trim_start_matches(&route.path);
+                        //let full_path = format!("{}/{}", root_directory, relative_path);
+                        println!("{}", relative_path);
+    
+                        if Path::new(&relative_path).exists() {
+                            if Path::new(&relative_path).is_dir() {
+                                // Afficher le contenu du répertoire
+                                let content = self.list_directory(&relative_path);
+                                Response::new(200, content.into_bytes())
+                            } else {
+                                // Servir un fichier
+                                self.serve_file(&relative_path)
+                            }
+                        } else {
+                            let error_page = self.generate_error_page(400);
+                            Response::new(404, error_page.into())
+                        }
+                    } else {
+                        let error_page = self.generate_error_page(400);
+                        Response::new(404, error_page.into())
+                    }
+                } else {
+                    // Si aucune route ne correspond, retourner une erreur 404
+                    let error_page = self.generate_error_page(400);
+                    Response::new(404, error_page.into())
+                }
             }
+    
         }
     }
+
+    fn list_directory(&self, directory_path: &str) -> String {
+        let mut content = String::from("<html><body><h1>Contenu du répertoire :</h1><ul>");
+        if let Ok(entries) = fs::read_dir(directory_path) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+                content.push_str(&format!(
+                    "<li><a href=\"/{file_name}\">{file_name}</a></li>",
+                    file_name = file_name
+                ));
+            }
+        } else {
+            content.push_str("<li>Erreur lors de la lecture du répertoire</li>");
+        }
+        content.push_str("</ul></body></html>");
+        content
+    }
+    
+
     fn handle_upload(&self, request: &Request) -> Response {
         // Parse the JSON payload from the request body
         if let Some(ref body) = request.body {
