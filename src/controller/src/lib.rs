@@ -9,6 +9,8 @@ use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::{AsRawFd, RawFd};
 use std::path::Path;
 use utils::*;
+use mime_guess::from_path;
+use std::path::{PathBuf};
 
 pub struct EpollController {
     epoll_fd: RawFd,
@@ -161,57 +163,85 @@ impl EpollController {
                 Response::new(404, error_page.into())
             } */
             path => {
-                // Vérifier si le chemin existe dans les configurations
-                if let Some(route) = routes.iter().find(|r| path.starts_with(&r.path)) {
-                    if let Some(root_directory) = &route.root_directory {
-                        let relative_path = path.trim_start_matches(&route.path);
-                        //let full_path = format!("{}/{}", root_directory, relative_path);
-                        println!("{}", relative_path);
-    
-                        if Path::new(&relative_path).exists() {
-                            if Path::new(&relative_path).is_dir() {
-                                // Afficher le contenu du répertoire
-                                let content = self.list_directory(&relative_path);
-                                Response::new(200, content.into_bytes())
-                            } else {
-                                // Servir un fichier
-                                self.serve_file(&relative_path)
-                            }
-                        } else {
-                            let error_page = self.generate_error_page(400);
-                            Response::new(404, error_page.into())
-                        }
+                 // Vérifier si le chemin existe dans les configurations
+                 // Trouver la route la plus spécifique correspondant au chemin
+    let matching_route = routes
+        .iter()
+        .filter(|r| path.starts_with(&r.path)) // On ne garde que les routes dont le path est un préfixe
+        .max_by_key(|r| r.path.len()); // Prioriser les chemins les plus longs (plus spécifiques)
+
+    if let Some(route) = matching_route {
+        if let Some(root_directory) = &route.root_directory {
+            let relative_path = path.trim_start_matches(&route.path).trim_start_matches('/');
+            let full_path = format!("{}/{}", root_directory, relative_path);
+
+            if Path::new(&full_path).exists() {
+                if Path::new(&full_path).is_dir() {
+                    if route.directory_listing.unwrap() {
+                        // Si la liste des répertoires est activée, afficher son contenu
+                        let content = self.list_directory(&full_path, &route.path);
+                        Response::new(200, content.into_bytes())
+                    } else if let Some(default_file) = &route.default_file {
+                        // Si un fichier par défaut est défini, servir ce fichier
+                        let default_file_path = format!("{}/{}", full_path, default_file);
+                        self.serve_file(&default_file_path)
                     } else {
-                        let error_page = self.generate_error_page(400);
-                        Response::new(404, error_page.into())
+                        // Sinon, afficher une erreur 403 (accès refusé)
+                        let error_page = self.generate_error_page(403);
+                        Response::new(403, error_page.into())
                     }
                 } else {
-                    // Si aucune route ne correspond, retourner une erreur 404
-                    let error_page = self.generate_error_page(400);
-                    Response::new(404, error_page.into())
+                    // Si c'est un fichier, le servir directement
+                    self.serve_file(&full_path)
                 }
+            } else {
+                // Le chemin n'existe pas, renvoyer une erreur 404
+                let error_page = self.generate_error_page(404);
+                Response::new(404, error_page.into())
+            }
+        } else {
+            // Si la route n'a pas de répertoire racine, renvoyer une erreur
+            let error_page = self.generate_error_page(404);
+            Response::new(404, error_page.into())
+        }
+    } else {
+        // Si aucune route ne correspond, retourner une erreur 404
+        let error_page = self.generate_error_page(404);
+        Response::new(404, error_page.into())
+    }
             }
     
         }
     }
 
-    fn list_directory(&self, directory_path: &str) -> String {
-        let mut content = String::from("<html><body><h1>Contenu du répertoire :</h1><ul>");
-        if let Ok(entries) = fs::read_dir(directory_path) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+  
+
+fn list_directory(&self, directory_path: &str, base_url: &str) -> String {
+    let mut content = String::from("<html><body><h1>Contenu du répertoire :</h1><ul>");
+    if let Ok(entries) = fs::read_dir(directory_path) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+            let relative_url = format!("{}/{}", base_url.trim_end_matches('/'), file_name); // Construire l'URL relative
+            if path.is_dir() {
                 content.push_str(&format!(
-                    "<li><a href=\"/{file_name}\">{file_name}</a></li>",
-                    file_name = file_name
+                    "<li><a href=\"{}/\">{}/</a></li>",
+                    relative_url, file_name
+                ));
+            } else {
+                content.push_str(&format!(
+                    "<li><a href=\"{}\">{}</a></li>",
+                    relative_url, file_name
                 ));
             }
-        } else {
-            content.push_str("<li>Erreur lors de la lecture du répertoire</li>");
         }
-        content.push_str("</ul></body></html>");
-        content
+    } else {
+        content.push_str("<li>Erreur lors de la lecture du répertoire</li>");
     }
+    content.push_str("</ul></body></html>");
+    content
+}
+
     
 
     fn handle_upload(&self, request: &Request) -> Response {
@@ -257,32 +287,24 @@ impl EpollController {
             Response::new(400, error_message.as_bytes().to_vec())
         }
     }
-
-    fn serve_file(&self, path: &str) -> Response {
-        let file_path = Path::new(path);
-
-        if file_path.exists() && file_path.is_file() {
+    fn serve_file(&self, file_path: &str) -> Response {
+        if Path::new(file_path).exists() {
             match fs::read(file_path) {
                 Ok(content) => {
-                    let content_type = Self::get_content_type(path);
-                    let mut response = Response::new(200, content);
-                    response
-                        .headers
-                        .push(("Content-Type".to_string(), content_type)); // Ajouter le Content-Type approprié
-                    response
+                    let mime_type = from_path(file_path).first_or_text_plain(); // Deviner le type MIME
+                    Response::new(200, content).add_header("Content-Type", &mime_type.to_string())
                 }
-                Err(_) => Response::new(500, b"Erreur interne du serveur".to_vec()),
+                Err(_) => {
+                    let error_page = self.generate_error_page(500);
+                    Response::new(500, error_page.into())
+                }
             }
         } else {
-            // Cas d'une requête invalide (400 Bad Request)
-            let error_page = self.generate_error_page(500);
-
-            let response = Response::new(500, error_page.into());
-            response
+            let error_page = self.generate_error_page(404);
+            Response::new(404, error_page.into())
         }
     }
-
-    fn generate_error_page(&self, status_code: u16) -> String {
+        fn generate_error_page(&self, status_code: u16) -> String {
         // Table des messages d'erreur
         let error_messages: HashMap<u16, &str> = [
             (400, "Bad Request"),

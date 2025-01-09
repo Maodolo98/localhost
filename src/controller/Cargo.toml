@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 libc = "0.2"
+mime_guess = "2.0"
 request={path="../request"}
 response={path="../response"}
 utils={path="../utils"}

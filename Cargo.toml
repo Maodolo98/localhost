@@ -15,6 +15,7 @@ edition = "2021"
 
 [dependencies]
 libc = "0.2"
+mime_guess = "2.0"
 request = { path = "src/request" }
 response = { path = "src/response" }
 config = { path = "src/config" }

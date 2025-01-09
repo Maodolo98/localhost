@@ -43,4 +43,10 @@ impl Response {
             _ => "Unknown",
         }
     }
+
+    // Ajoute une méthode pour définir un en-tête
+    pub fn add_header(mut self, key: &str, value: &str) -> Self {
+        self.headers.push((key.to_string(), value.to_string()));
+        self
+    }
 }
