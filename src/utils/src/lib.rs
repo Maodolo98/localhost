@@ -22,6 +22,7 @@ pub fn get_mime_type(path: &str) -> &str {
         Some("png") => "image/png",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
+        Some("ico") => "image/ico",
         _ => "application/octet-stream",
     }
 }

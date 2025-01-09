@@ -179,9 +179,14 @@ impl EpollController {
                 if Path::new(&full_path).is_dir() {
                     if route.directory_listing.unwrap() {
                         // Si la liste des répertoires est activée, afficher son contenu
-                        let content = self.list_directory(&full_path, &route.path);
+                        
+                        // Calculer le base_url (chemin actuel dans le navigateur)
+                        let base_url = format!("{}/{}", route.path.trim_end_matches('/'), relative_path.trim_start_matches('/'));
+                        let content = self.list_directory(&full_path, &base_url);
                         Response::new(200, content.into_bytes())
+                            .add_header("Content-Type", "text/html")
                     } else if let Some(default_file) = &route.default_file {
+                        
                         // Si un fichier par défaut est défini, servir ce fichier
                         let default_file_path = format!("{}/{}", full_path, default_file);
                         self.serve_file(&default_file_path)
@@ -217,21 +222,23 @@ impl EpollController {
   
     fn list_directory(&self, directory_path: &str, base_url: &str) -> String {
         let mut content = String::from("<html><body><h1>Contenu du répertoire :</h1><ul>");
+        
         if let Ok(entries) = fs::read_dir(directory_path) {
             for entry in entries.flatten() {
                 let path = entry.path();
                 let file_name = path.file_name().unwrap_or_default().to_string_lossy();
                 
-                // Créer l'URL relative en tenant compte du chemin actuel
+                // Générer l'URL en tenant compte du chemin courant
                 let relative_url = format!("{}/{}", base_url.trim_end_matches('/'), file_name);
     
                 if path.is_dir() {
-                    // Ajouter un slash pour les répertoires
+                    // Ajouter un slash à la fin pour les répertoires
                     content.push_str(&format!(
                         "<li><a href=\"{}/\">{}/</a></li>",
                         relative_url, file_name
                     ));
                 } else {
+                    // Générer un lien pour les fichiers
                     content.push_str(&format!(
                         "<li><a href=\"{}\">{}</a></li>",
                         relative_url, file_name
@@ -241,10 +248,13 @@ impl EpollController {
         } else {
             content.push_str("<li>Erreur lors de la lecture du répertoire</li>");
         }
+        
         content.push_str("</ul></body></html>");
         content
     }
     
+
+
     fn handle_upload(&self, request: &Request) -> Response {
         // Parse the JSON payload from the request body
         if let Some(ref body) = request.body {
