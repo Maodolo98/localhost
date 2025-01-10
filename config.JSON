@@ -1,7 +1,7 @@
 {
     "server": [
       {
-       "server_address": "0.0.0.0",
+       "server_address": "localhost",
         "ports": [8080],
         "default_server_name": "localhost",
         "error_pages": {
@@ -32,7 +32,7 @@
           {
             "path": "/uploads",
             "methods": ["POST"],
-            "root_directory": "/var/uploads",
+            "root_directory": "./templates/upd1",
             "directory_listing": true
           },
           {
@@ -42,7 +42,51 @@
             "directory_listing": true
           }
         ]
-      }
+      },
+      {
+        "server_address": "11.11.80.108",
+         "ports": [1001],
+         "default_server_name": "localhost",
+         "error_pages": {
+           "400": "./errors/errors.html",
+           "403": "./errors/errors.html",
+           "404": "./errors/errors.html",
+           "405": "./errors/errors.html",
+           "413": "./errors/errors.html",
+           "500": "./errors/errors.html"
+         },
+         "client_body_limit": 1048576,
+         "routes": [
+           {
+             "path": "/",
+             "methods": ["GET", "POST"],
+             "root_directory": "./templates",
+             "default_file": "index.html",
+             "cgi": {
+               ".py": "/usr/bin/python3",
+               ".php": "/usr/bin/php"
+             },
+             "directory_listing": false,
+             "redirection": {
+               "enabled": true,
+               "to": "/new_test"
+             }
+           },
+           {
+             "path": "/uploads",
+             "methods": ["POST"],
+             "root_directory": "./templates/upd1",
+             "directory_listing": true
+           },
+           {
+             "path": "/test",
+             "methods": ["POST"],
+             "root_directory": "test",
+             "directory_listing": true
+           }
+         ]
+       }
+      
     ]
   }
   

@@ -23,7 +23,7 @@ fn main() {
 
         
         if let Err(e) = start_servers(&address, &ports) {
-            eprintln!("Erreur lors du démarrage des serveurs : {}", e);
+            panic!("Erreur lors du démarrage des serveurs : {}", e);
         }
     }
 

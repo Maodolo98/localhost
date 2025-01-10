@@ -1,16 +1,17 @@
 //************************************************sedia************************************************************* */
 pub mod  server;
-use std::{net::TcpListener, thread};
+use std::{io, net::TcpListener, thread};
 use controller::EpollController;
 
-pub fn start_servers(address: &str, ports: &[u16]) -> std::io::Result<()> {
+pub fn start_servers(address: &str, ports: &[u16]) -> io::Result<()> {
     let mut threads = vec![];
 
     for &port in ports {
+        // Chaque serveur se lie à une adresse et un port uniques
         let listener = TcpListener::bind((address, port))?;
         listener.set_nonblocking(true)?;
 
-        println!("Serveur démarré sur http://{}:{}", "localhost", port);
+        println!("Serveur démarré sur http://{}:{}", address, port);
 
         let handle = thread::spawn(move || {
             let mut controller = EpollController::new().expect("Échec de la création d'EpollController");
@@ -22,7 +23,7 @@ pub fn start_servers(address: &str, ports: &[u16]) -> std::io::Result<()> {
 
     // Attendre la fin de tous les threads
     for handle in threads {
-        handle.join().expect("Thread échoué");
+        handle.join().expect("Le thread a échoué");
     }
 
     Ok(())
