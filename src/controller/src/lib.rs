@@ -10,7 +10,6 @@ use std::os::unix::io::{AsRawFd, RawFd};
 use std::path::Path;
 use utils::*;
 use mime_guess::from_path;
-use std::path::{PathBuf};
 
 pub struct EpollController {
     epoll_fd: RawFd,
@@ -255,49 +254,69 @@ impl EpollController {
     
 
 
-    fn handle_upload(&self, request: &Request) -> Response {
-        // Parse the JSON payload from the request body
-        if let Some(ref body) = request.body {
-            match serde_json::from_slice::<serde_json::Value>(body) {
-                Ok(json_payload) => {
-                    println!("ici {:?}", json_payload);
-                    // Extract file name and content from the JSON payload
-                    let file_name = json_payload["fileName"].as_str();
-                    let file_content = json_payload["fileContent"].as_str();
 
-                    if let (Some(file_name), Some(file_content)) = (file_name, file_content) {
-                        // Construct the file path
-                        let upload_path = format!("src/templates/upd1/{}", file_name);
+fn handle_upload(&self, request: &Request) -> Response {
+    // Parse the JSON payload from the request body
+    if let Some(ref body) = request.body {
+        match serde_json::from_slice::<serde_json::Value>(body) {
+            Ok(json_payload) => {
+                println!("ici {:?}", json_payload);
+                // Extract file name and content from the JSON payload
+                let file_name = json_payload["fileName"].as_str();
+                let file_content = json_payload["fileContent"].as_str();
 
-                        // Attempt to write the file content to the specified path
-                        if let Err(e) = std::fs::write(&upload_path, file_content) {
-                            eprintln!("Error writing to file: {}", e);
-                            println!("la {:?}",e);
-                            return Response::new(500, b"Internal server error".to_vec());
-                        }
+                if let (Some(file_name), Some(file_content)) = (file_name, file_content) {
+                    // Construct the file path
+                    let upload_path = format!("src/templates/upd1/{}", file_name);
 
-                        // Return a success response
-                        Response::new(200, b"File uploaded and saved successfully".to_vec())
-                    } else {
-                        // Missing file name or content in the payload
-                        let error_message = "Invalid payload: Missing fileName or fileContent";
-                        eprintln!("{}", error_message);
-                        Response::new(400, error_message.as_bytes().to_vec())
+                    // Check if the file already exists, and if so, rename it
+                    let mut final_path = Path::new(&upload_path).to_path_buf();
+                    let mut counter = 1;
+
+                    // If file exists, generate a unique file name
+                    while final_path.exists() {
+                        // Split the file name and extension
+                        let file_stem = final_path.file_stem().unwrap_or_else(|| std::ffi::OsStr::new("")).to_str().unwrap_or_default();
+                        let extension = final_path.extension().unwrap_or_else(|| std::ffi::OsStr::new("")).to_str().unwrap_or_default();
+                        
+                        // Create new file name with a number suffix
+                        let new_file_name = format!("{}_{}{}", file_stem, counter, extension);
+                        
+                        // Use the same directory as upload_path, but with the new file name
+                        final_path = Path::new(&upload_path).parent().unwrap_or(Path::new("")).join(new_file_name);
+                        counter += 1;
                     }
-                }
-                Err(e) => {
-                    // Failed to parse JSON
-                    eprintln!("Error parsing JSON payload: {}", e);
-                    Response::new(400, b"Invalid JSON payload".to_vec())
+
+                    // Attempt to write the file content to the specified path
+                    if let Err(e) = fs::write(&final_path, file_content) {
+                        eprintln!("Error writing to file: {}", e);
+                        println!("la {:?}", e);
+                        return Response::new(500, b"Internal server error".to_vec());
+                    }
+
+                    // Return a success response
+                    Response::new(200, b"File uploaded and saved successfully".to_vec())
+                } else {
+                    // Missing file name or content in the payload
+                    let error_message = "Invalid payload: Missing fileName or fileContent";
+                    eprintln!("{}", error_message);
+                    Response::new(400, error_message.as_bytes().to_vec())
                 }
             }
-        } else {
-            // Return an error if the body is missing
-            let error_message = "Missing request body";
-            eprintln!("{}", error_message);
-            Response::new(400, error_message.as_bytes().to_vec())
+            Err(e) => {
+                // Failed to parse JSON
+                eprintln!("Error parsing JSON payload: {}", e);
+                Response::new(400, b"Invalid JSON payload".to_vec())
+            }
         }
+    } else {
+        // Return an error if the body is missing
+        let error_message = "Missing request body";
+        eprintln!("{}", error_message);
+        Response::new(400, error_message.as_bytes().to_vec())
     }
+}
+
     fn serve_file(&self, file_path: &str) -> Response {
         if Path::new(file_path).exists() {
             match fs::read(file_path) {
