@@ -79,18 +79,23 @@ impl EpollController {
 
     fn handle_new_connection(&mut self, listener: &TcpListener) -> std::io::Result<()> {
         match listener.accept() {
-            Ok((stream, _)) => {
+            Ok((mut stream, _)) => {
                 stream.set_nonblocking(true)?;
                 let client_fd = stream.as_raw_fd();
-                self.connections.insert(client_fd, stream);
+                self.connections.insert(client_fd, stream.try_clone()?);
                 self.add_fd(client_fd, (EPOLLIN | EPOLLET) as u32)?;
-                println!("Nouvelle connexion");
+    
+                // Construire une réponse HTTP avec un cookie
+
+              
+                stream.flush()?;
+    
+               // println!("Nouvelle connexion, fd={}", client_fd);
             }
             Err(e) => eprintln!("Erreur lors de l'acceptation : {}", e),
         }
         Ok(())
     }
-
     fn handle_client_data(&mut self, fd: RawFd) -> std::io::Result<()> {
         // Retirer la connexion du HashMap pour éviter les emprunts mutables ultérieurs
         if let Some(mut stream) = self.connections.remove(&fd) {
@@ -104,7 +109,7 @@ impl EpollController {
                     let response;
                     if let Some(request) = Request::parse(&buffer[..bytes_read]) {
                         // Appeler `handle_request` avec un emprunt immuable sur `self`
-                        response = self.handle_request(&request);
+                        response = self.handle_request(&request,fd);
                         // Écrire la réponse dans le flux
                     } else {
                         // Cas d'une requête invalide (400 Bad Request)
@@ -125,7 +130,7 @@ impl EpollController {
 
     //ici handle request permet de parser le fichier html necessaire pour un path donné
 
-    fn handle_request(&self, request: &Request) -> Response {
+    fn handle_request(&self, request: &Request, fd: RawFd) -> Response {
 
         let config_path = "config.JSON";
     let config = match load_config(config_path) {
@@ -147,14 +152,14 @@ impl EpollController {
     }
         match request.path.as_str() {
             "/upload" if request.method == "POST" => self.handle_upload(&request),
-            "/" => self.serve_file("src/templates/index.html"),
+            "/" => self.serve_file("src/templates/index.html", fd),
             path if path.ends_with(".css") => {
                 // Serve CSS files from the static directory
-                self.serve_file(&format!("src/templates{}", path))
+                self.serve_file(&format!("src/templates{}", path), fd)
             }
-            path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path)),
+            path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path), fd),
             path if path.ends_with(".png") || path.ends_with(".jpg") => {
-                self.serve_file(&format!("src/{}", path))
+                self.serve_file(&format!("src/{}", path), fd)
             }
            /*  _ => {
                 // Renvoyer une page d'erreur générique avec le code 404
@@ -200,7 +205,7 @@ impl EpollController {
                         
                         // Si un fichier par défaut est défini, servir ce fichier
                         let default_file_path = format!("{}/{}", full_path, default_file);
-                        self.serve_file(&default_file_path)
+                        self.serve_file(&default_file_path, fd)
                     } else {
                         // Sinon, afficher une erreur 403 (accès refusé)
                         let error_page = self.generate_error_page(403);
@@ -208,7 +213,7 @@ impl EpollController {
                     }
                 } else {
                     // Si c'est un fichier, le servir directement
-                    self.serve_file(&full_path)
+                    self.serve_file(&full_path, fd)
                 }
             } else {
                 // Le chemin n'existe pas, renvoyer une erreur 404
@@ -329,12 +334,15 @@ fn handle_upload(&self, request: &Request) -> Response {
     }
 }
 
-    fn serve_file(&self, file_path: &str) -> Response {
+    fn serve_file(&self, file_path: &str, client_fd: i32) -> Response {
         if Path::new(file_path).exists() {
             match fs::read(file_path) {
                 Ok(content) => {
                     let mime_type = from_path(file_path).first_or_text_plain(); // Deviner le type MIME
-                    Response::new(200, content).add_header("Content-Type", &mime_type.to_string())
+                    Response::new(200, content)
+                    .add_header("Content-Type", &mime_type.to_string())
+                    .add_header("Set-Cookie", &format!("fd={}; Path=/; HttpOnly", client_fd))
+            
                 }
                 Err(_) => {
                     let error_page = self.generate_error_page(500);
