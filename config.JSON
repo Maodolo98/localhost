@@ -37,7 +37,7 @@
           },
           {
             "path": "/test",
-            "methods": ["POST"],
+            "methods": ["GET"],
             "root_directory": "test",
             "directory_listing": true
           }
@@ -45,7 +45,7 @@
       },
       {
         "server_address": "11.11.80.90",
-         "ports": [8081],
+         "ports": [8080],
          "default_server_name": "localhost",
          "error_pages": {
            "400": "./errors/errors.html",
@@ -74,15 +74,15 @@
            },
            {
              "path": "/uploads",
-             "methods": ["POST"],
+             "methods": ["GET", "POST"],
              "root_directory": "src/templates/upd1",
              "directory_listing": true
            },
            {
              "path": "/test",
-             "methods": ["POST"],
+             "methods": ["GET"],
              "root_directory": "test",
-             "directory_listing": true
+             "directory_listing": true 
            }
          ]
        }

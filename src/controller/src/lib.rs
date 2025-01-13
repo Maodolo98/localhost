@@ -170,13 +170,25 @@ impl EpollController {
         .max_by_key(|r| r.path.len()); // Prioriser les chemins les plus longs (plus spécifiques)
 
     if let Some(route) = matching_route {
+
         if let Some(root_directory) = &route.root_directory {
             let relative_path = path.trim_start_matches(&route.path).trim_start_matches('/');
             let full_path = format!("{}/{}", root_directory, relative_path);
 
             if Path::new(&full_path).exists() {
                 if Path::new(&full_path).is_dir() {
+
+                    if let Some(methods) = &route.methods {
+                        if !methods.contains(&request.method) {
+                            let error_page = self.generate_error_page(405);
+                            return Response::new(405, error_page.into())
+                                .add_header("Content-Type", "text/html")
+                                .add_header("Allow", &methods.join(", "));
+                        }
+                    }
+                    
                     if route.directory_listing.unwrap() {
+                        
                         // Si la liste des répertoires est activée, afficher son contenu
                         
                         // Calculer le base_url (chemin actuel dans le navigateur)
@@ -271,7 +283,7 @@ fn handle_upload(&self, request: &Request) -> Response {
 
                     // Check if the file already exists, and if so, rename it
                     let mut final_path = Path::new(&upload_path).to_path_buf();
-                    let mut counter = 1;
+                    let  mut counter = 1;
 
                     // If file exists, generate a unique file name
                     while final_path.exists() {
