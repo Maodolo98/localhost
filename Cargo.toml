@@ -22,3 +22,4 @@ config = { path = "src/config" }
 utils = { path = "src/utils" }
 server= {path= "src/server"}
 controller= {path="src/controller"}
+serde = { version = "1.0", features = ["derive"] }

@@ -10,11 +10,18 @@ use std::os::unix::io::{AsRawFd, RawFd};
 use std::path::Path;
 use utils::*;
 use mime_guess::from_path;
+use serde::{Deserialize, Serialize};
 
 pub struct EpollController {
     epoll_fd: RawFd,
     connections: HashMap<RawFd, TcpStream>,
 }
+
+#[derive(Deserialize)]
+struct DeleteRequest {
+    path: String,
+}
+
 
 impl EpollController {
     pub fn new() -> std::io::Result<Self> {
@@ -152,6 +159,7 @@ impl EpollController {
     }
         match request.path.as_str() {
             "/upload" if request.method == "POST" => self.handle_upload(&request),
+            "/uploads" if &request.method ==  "DELETE" => self.handle_delete(request),
             "/" => self.serve_file("src/templates/index.html", fd),
             path if path.ends_with(".css") => {
                 // Serve CSS files from the static directory
@@ -237,39 +245,111 @@ impl EpollController {
 
   
     fn list_directory(&self, directory_path: &str, base_url: &str) -> String {
-        let mut content = String::from("<html><body><h1>Contenu du répertoire :</h1><ul>");
-        
+        let mut content = String::from(r#"
+            <html>
+            <head>
+                <style>
+                    .delete-btn { 
+                        color: red;
+                        margin-left: 10px;
+                        cursor: pointer;
+                    }
+                </style>
+                <script>
+                    function deleteFile(filePath) {
+                        if (confirm('Êtes-vous sûr de vouloir supprimer ce fichier ?')) {
+                            fetch('/uploads', {
+                                method: 'DELETE',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                },
+                                body: JSON.stringify({ path: filePath })
+                            })
+                            .then(response => {
+                                if (response.ok) {
+                                    // Reload the page after successful deletion
+                                    window.location.reload();
+                                } else {
+                                    alert('Erreur lors de la suppression du fichier');
+                                }
+                            })
+                            .catch(error => {
+                                console.error('Error:', error);
+                                alert('Erreur lors de la suppression du fichier');
+                            });
+                        }
+                    }
+                </script>
+            </head>
+            <body>
+                <h1>Contenu du répertoire :</h1>
+                <ul>"#);
+
         if let Ok(entries) = fs::read_dir(directory_path) {
             for entry in entries.flatten() {
                 let path = entry.path();
                 let file_name = path.file_name().unwrap_or_default().to_string_lossy();
-                
-                // Générer l'URL en tenant compte du chemin courant
                 let relative_url = format!("{}/{}", base_url.trim_end_matches('/'), file_name);
-    
+                
                 if path.is_dir() {
-                    // Ajouter un slash à la fin pour les répertoires
                     content.push_str(&format!(
                         "<li><a href=\"{}/\">{}/</a></li>",
                         relative_url, file_name
                     ));
                 } else {
-                    // Générer un lien pour les fichiers
+                    // Add delete button for files
                     content.push_str(&format!(
-                        "<li><a href=\"{}\">{}</a></li>",
-                        relative_url, file_name
+                        r#"<li>
+                            <a href="{}">{}</a>
+                            <span class="delete-btn" onclick="deleteFile('{}')">[Supprimer]</span>
+                        </li>"#,
+                        relative_url, file_name, path.to_string_lossy()
                     ));
                 }
             }
         } else {
             content.push_str("<li>Erreur lors de la lecture du répertoire</li>");
         }
-        
+
         content.push_str("</ul></body></html>");
         content
     }
-    
 
+
+    fn handle_delete(&self, request: &Request) -> Response {
+        if let Some(body) = &request.body {
+            match serde_json::from_slice::<DeleteRequest>(body) {
+                Ok(delete_request) => {
+                    // Validate the path to prevent directory traversal
+                    let path = Path::new(&delete_request.path);
+                    println!("{:?}____________", path);
+                    // if !path.is_absolute() || path.to_string_lossy().contains("..") {
+                    //     return Response::new(400, b"Invalid file path".to_vec())
+                    //         .add_header("Content-Type", "text/plain");
+                    // }
+
+                    // Try to delete the file
+                    match fs::remove_file(&delete_request.path) {
+                        Ok(_) => Response::new(200, b"File deleted successfully".to_vec())
+                            .add_header("Content-Type", "text/plain"),
+                        Err(e) => {
+                            eprintln!("Error deleting file: {}", e);
+                            Response::new(500, b"Failed to delete file".to_vec())
+                                .add_header("Content-Type", "text/plain")
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error parsing delete request: {}", e);
+                    Response::new(400, b"Invalid request format".to_vec())
+                        .add_header("Content-Type", "text/plain")
+                }
+            }
+        } else {
+            Response::new(400, b"Missing request body".to_vec())
+                .add_header("Content-Type", "text/plain")
+        }
+    }
 
 
 fn handle_upload(&self, request: &Request) -> Response {

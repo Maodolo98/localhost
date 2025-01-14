@@ -44,6 +44,7 @@ dependencies = [
  "mime_guess",
  "request",
  "response",
+ "serde",
  "server",
  "utils",
 ]

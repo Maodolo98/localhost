@@ -74,7 +74,7 @@
            },
            {
              "path": "/uploads",
-             "methods": ["GET", "POST"],
+             "methods": ["GET", "POST, DELETE"],
              "root_directory": "src/templates/upd1",
              "directory_listing": true
            },
@@ -84,6 +84,7 @@
              "root_directory": "test",
              "directory_listing": true 
            }
+           
          ]
        }
       
