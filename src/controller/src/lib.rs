@@ -257,28 +257,37 @@ impl EpollController {
                 </style>
                 <script>
                     function deleteFile(filePath) {
-                        if (confirm('Êtes-vous sûr de vouloir supprimer ce fichier ?')) {
-                            fetch('/uploads', {
-                                method: 'DELETE',
-                                headers: {
-                                    'Content-Type': 'application/json',
-                                },
-                                body: JSON.stringify({ path: filePath })
-                            })
-                            .then(response => {
-                                if (response.ok) {
-                                    // Reload the page after successful deletion
-                                    window.location.reload();
-                                } else {
-                                    alert('Erreur lors de la suppression du fichier');
-                                }
-                            })
-                            .catch(error => {
-                                console.error('Error:', error);
-                                alert('Erreur lors de la suppression du fichier');
-                            });
-                        }
-                    }
+        if (confirm('Êtes-vous sûr de vouloir supprimer ce fichier ?')) {
+              // Récupérer le chemin de base depuis l'URL actuelle (par exemple, "uploads")
+            const basePath = window.location.pathname.split('/')[1]; // Le premier segment après "/"
+            
+            // Construire l'URL de suppression dynamique
+            const deleteUrl = `${window.location.origin}/${basePath}`;
+        
+            console.log("file url", deleteUrl);
+
+             
+            fetch(deleteUrl, {
+                method: 'DELETE',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ path: filePath })
+            })
+            .then(response => {
+                if (response.ok) {
+                    // Recharger la page après une suppression réussie
+                    window.location.reload();
+                } else {
+                    alert('Erreur lors de la suppression du fichier');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Erreur lors de la suppression du fichier');
+            });
+        }
+    }
                 </script>
             </head>
             <body>
@@ -322,7 +331,7 @@ impl EpollController {
                 Ok(delete_request) => {
                     // Validate the path to prevent directory traversal
                     let path = Path::new(&delete_request.path);
-                    println!("{:?}____________", path);
+                    
                     // if !path.is_absolute() || path.to_string_lossy().contains("..") {
                     //     return Response::new(400, b"Invalid file path".to_vec())
                     //         .add_header("Content-Type", "text/plain");
@@ -364,7 +373,7 @@ fn handle_upload(&self, request: &Request) -> Response {
 
                 if let (Some(file_name), Some(file_content)) = (file_name, file_content) {
                     // Construct the file path
-                    let upload_path = format!("src/templates/upd1/{}", file_name);
+                    let upload_path = format!("upd1/{}", file_name);
 
                     // Check if the file already exists, and if so, rename it
                     let mut final_path = Path::new(&upload_path).to_path_buf();

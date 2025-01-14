@@ -31,12 +31,18 @@
           },
           {
             "path": "/uploads",
-            "methods": ["POST"],
-            "root_directory": "./templates/upd1",
+            "methods": ["GET"],
+            "root_directory": "upd1",
             "directory_listing": true
           },
           {
             "path": "/test",
+            "methods": ["GET"],
+            "root_directory": "test",
+            "directory_listing": true
+          },
+          {
+            "path": "/japan",
             "methods": ["GET"],
             "root_directory": "test",
             "directory_listing": true
@@ -71,12 +77,6 @@
                "enabled": true,
                "to": "/new_test"
              }
-           },
-           {
-             "path": "/uploads",
-             "methods": ["GET", "POST, DELETE"],
-             "root_directory": "src/templates/upd1",
-             "directory_listing": true
            },
            {
              "path": "/test",
