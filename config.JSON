@@ -44,17 +44,8 @@
             "methods": ["GET","POST"],
             "root_directory": "test",
             "directory_listing": true
-          },
-          {
-            "path": "/chine",
-            "methods": ["GET","POST"],
-            "root_directory": "upd1",
-            "directory_listing": true,
-            "redirection": {
-              "enabled": true,
-              "to": "/test"
-            }
           }
+         
         ]
       }
 
