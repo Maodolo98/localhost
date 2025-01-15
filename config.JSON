@@ -23,11 +23,8 @@
               ".py": "/usr/bin/python3",
               ".php": "/usr/bin/php"
             },
-            "directory_listing": false,
-            "redirection": {
-              "enabled": true,
-              "to": "/new_test"
-            }
+            "directory_listing": false
+            
           },
           {
             "path": "/uploads",
@@ -46,6 +43,16 @@
             "methods": ["GET","POST"],
             "root_directory": "test",
             "directory_listing": true
+          },
+          {
+            "path": "/chine",
+            "methods": ["GET","POST"],
+            "root_directory": "",
+            "directory_listing": true,
+            "redirection": {
+              "enabled": false,
+              "to": "/test"
+            }
           }
         ]
       }

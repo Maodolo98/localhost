@@ -150,8 +150,7 @@ impl EpollController {
 
         // Charger les routes depuis la configuration
         let mut routes: Vec<RouteConfig> = vec![];
-        let  mut limits:    Option<usize>=Some(0);
-;
+        let mut limits: Option<usize> = Some(0);
         for server in config.server {
             let server_routes = server.routes;
             if server_routes.is_empty() {
@@ -159,11 +158,10 @@ impl EpollController {
                 panic!("Aucune route définie");
             }
             routes.extend(server_routes);
-            limits=server.client_body_limit;
+            limits = server.client_body_limit;
         }
         match request.path.as_str() {
-        
-            "/upload" if request.method == "POST" => self.handle_upload(&request, limits ),
+            "/upload" if request.method == "POST" => self.handle_upload(&request, limits),
             "/uploads" if &request.method == "DELETE" => self.handle_delete(request),
             "/" => self.serve_file("src/templates/index.html", fd),
             path if path.ends_with(".css") => {
@@ -188,6 +186,17 @@ impl EpollController {
                     .max_by_key(|r| r.path.len()); // Prioriser les chemins les plus longs (plus spécifiques)
 
                 if let Some(route) = matching_route {
+                    // Vérifier si une redirection est activée pour cette route
+                    if let Some(ref redirection) = route.redirection {
+                        if redirection.enabled {
+                            // Retourner une réponse HTTP 301 (redirection permanente)
+                            let location = redirection.to.clone();
+                            println!("Redirection activée : {} -> {}", route.path, location);
+                            return Response::new(301, b"Redirection".to_vec())
+                                .add_header("Location", &location);
+                        }
+                    }
+
                     if let Some(root_directory) = &route.root_directory {
                         let relative_path =
                             path.trim_start_matches(&route.path).trim_start_matches('/');
@@ -420,7 +429,7 @@ impl EpollController {
                         // Check if the file already exists, and if so, rename it
                         let mut final_path = Path::new(&upload_path).to_path_buf();
                         let mut counter = 1;
-                        let file_content_size = file_content.len(); 
+                        let file_content_size = file_content.len();
 
                         // If file exists, generate a unique file name
                         while final_path.exists() {
