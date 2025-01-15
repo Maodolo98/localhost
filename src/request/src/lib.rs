@@ -6,10 +6,14 @@ use std::str;
 pub struct Request {
     pub method: String,
     pub path: String,
+
     pub headers: HashMap<String, String>,
     pub body: Option<Vec<u8>>,
 }
 impl Request {
+    pub fn body_len(&self) -> usize {
+        self.body.as_ref().map_or(0, |b| b.len())
+    }
     pub fn parse(buffer: &[u8]) -> Option<Request> {
         // Convertir le buffer en chaîne UTF-8
         let request = str::from_utf8(buffer).ok()?;

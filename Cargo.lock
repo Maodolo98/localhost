@@ -3,6 +3,10 @@
 version = 3
 
 [[package]]
+name = "cgi"
+version = "0.1.0"
+
+[[package]]
 name = "config"
 version = "0.1.0"
 dependencies = [
@@ -38,6 +42,7 @@ checksum = "433bfe06b8c75da9b2e3fbea6e5329ff87748f0b144ef75306e674c3f6f7c13f"
 name = "localhost"
 version = "0.1.0"
 dependencies = [
+ "cgi",
  "config",
  "controller",
  "libc",

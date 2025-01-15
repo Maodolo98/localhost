@@ -1,16 +1,18 @@
 use config::RouteConfig;
 use libc::{epoll_create1, epoll_ctl, epoll_event, epoll_wait, EPOLLET, EPOLLIN, EPOLL_CTL_ADD};
+use mime_guess::from_path;
 use request::Request;
 use response::Response;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::env;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::{AsRawFd, RawFd};
 use std::path::Path;
+use std::process::{Command, Stdio};
 use utils::*;
-use mime_guess::from_path;
-use serde::{Deserialize, Serialize};
 
 pub struct EpollController {
     epoll_fd: RawFd,
@@ -21,7 +23,6 @@ pub struct EpollController {
 struct DeleteRequest {
     path: String,
 }
-
 
 impl EpollController {
     pub fn new() -> std::io::Result<Self> {
@@ -91,13 +92,12 @@ impl EpollController {
                 let client_fd = stream.as_raw_fd();
                 self.connections.insert(client_fd, stream.try_clone()?);
                 self.add_fd(client_fd, (EPOLLIN | EPOLLET) as u32)?;
-    
+
                 // Construire une réponse HTTP avec un cookie
 
-              
                 stream.flush()?;
-    
-               // println!("Nouvelle connexion, fd={}", client_fd);
+
+                // println!("Nouvelle connexion, fd={}", client_fd);
             }
             Err(e) => eprintln!("Erreur lors de l'acceptation : {}", e),
         }
@@ -116,7 +116,7 @@ impl EpollController {
                     let response;
                     if let Some(request) = Request::parse(&buffer[..bytes_read]) {
                         // Appeler `handle_request` avec un emprunt immuable sur `self`
-                        response = self.handle_request(&request,fd);
+                        response = self.handle_request(&request, fd);
                         // Écrire la réponse dans le flux
                     } else {
                         // Cas d'une requête invalide (400 Bad Request)
@@ -138,28 +138,28 @@ impl EpollController {
     //ici handle request permet de parser le fichier html necessaire pour un path donné
 
     fn handle_request(&self, request: &Request, fd: RawFd) -> Response {
-
         let config_path = "config.JSON";
-    let config = match load_config(config_path) {
-        Ok(config) => config,
-        Err(_) => {
-            panic!("Erreur lors du chargement du fichier de configuration");
-        }
-    };
+        let config = match load_config(config_path) {
+            Ok(config) => config,
+            Err(_) => {
+                panic!("Erreur lors du chargement du fichier de configuration");
+            }
+        };
 
-    // Charger les routes depuis la configuration
-    let mut routes: Vec<RouteConfig> = vec![];
-    for server in config.server {
-        let server_routes = server.routes;
-        if server_routes.is_empty() {
-            eprintln!("Aucune route définie dans la configuration.");
-            panic!("Aucune route définie");
+        // Charger les routes depuis la configuration
+        let mut routes: Vec<RouteConfig> = vec![];
+        for server in config.server {
+            let server_routes = server.routes;
+            if server_routes.is_empty() {
+                eprintln!("Aucune route définie dans la configuration.");
+                panic!("Aucune route définie");
+            }
+            routes.extend(server_routes);
         }
-        routes.extend(server_routes);
-    }
         match request.path.as_str() {
+        
             "/upload" if request.method == "POST" => self.handle_upload(&request),
-            "/uploads" if &request.method ==  "DELETE" => self.handle_delete(request),
+            "/uploads" if &request.method == "DELETE" => self.handle_delete(request),
             "/" => self.serve_file("src/templates/index.html", fd),
             path if path.ends_with(".css") => {
                 // Serve CSS files from the static directory
@@ -169,83 +169,117 @@ impl EpollController {
             path if path.ends_with(".png") || path.ends_with(".jpg") => {
                 self.serve_file(&format!("src/{}", path), fd)
             }
-           /*  _ => {
+            /*  _ => {
                 // Renvoyer une page d'erreur générique avec le code 404
                 let error_page = self.generate_error_page(404);
                 Response::new(404, error_page.into())
             } */
             path => {
-                 // Vérifier si le chemin existe dans les configurations
-                 // Trouver la route la plus spécifique correspondant au chemin
-    let matching_route = routes
-        .iter()
-        .filter(|r| path.starts_with(&r.path)) // On ne garde que les routes dont le path est un préfixe
-        .max_by_key(|r| r.path.len()); // Prioriser les chemins les plus longs (plus spécifiques)
+                // Vérifier si le chemin existe dans les configurations
+                // Trouver la route la plus spécifique correspondant au chemin
+                let matching_route = routes
+                    .iter()
+                    .filter(|r| path.starts_with(&r.path)) // On ne garde que les routes dont le path est un préfixe
+                    .max_by_key(|r| r.path.len()); // Prioriser les chemins les plus longs (plus spécifiques)
 
-    if let Some(route) = matching_route {
+                if let Some(route) = matching_route {
+                    if let Some(root_directory) = &route.root_directory {
+                        let relative_path =
+                            path.trim_start_matches(&route.path).trim_start_matches('/');
+                        let full_path = format!("{}/{}", root_directory, relative_path);
 
-        if let Some(root_directory) = &route.root_directory {
-            let relative_path = path.trim_start_matches(&route.path).trim_start_matches('/');
-            let full_path = format!("{}/{}", root_directory, relative_path);
+                        if Path::new(&full_path).exists() {
+                            if Path::new(&full_path).is_dir() {
+                                if let Some(methods) = &route.methods {
+                                    if !methods.contains(&request.method) {
+                                        let error_page = self.generate_error_page(405);
+                                        return Response::new(405, error_page.into())
+                                            .add_header("Content-Type", "text/html")
+                                            .add_header("Allow", &methods.join(", "));
+                                    }
+                                }
 
-            if Path::new(&full_path).exists() {
-                if Path::new(&full_path).is_dir() {
+                                if route.directory_listing.unwrap() {
+                                    // Si la liste des répertoires est activée, afficher son contenu
 
-                    if let Some(methods) = &route.methods {
-                        if !methods.contains(&request.method) {
-                            let error_page = self.generate_error_page(405);
-                            return Response::new(405, error_page.into())
-                                .add_header("Content-Type", "text/html")
-                                .add_header("Allow", &methods.join(", "));
+                                    // Calculer le base_url (chemin actuel dans le navigateur)
+                                    let base_url = format!(
+                                        "{}/{}",
+                                        route.path.trim_end_matches('/'),
+                                        relative_path.trim_start_matches('/')
+                                    );
+                                    let content = self.list_directory(&full_path, &base_url);
+                                    Response::new(200, content.into_bytes())
+                                        .add_header("Content-Type", "text/html")
+                                } else if let Some(default_file) = &route.default_file {
+                                    // Si un fichier par défaut est défini, servir ce fichier
+                                    let default_file_path =
+                                        format!("{}/{}", full_path, default_file);
+                                    self.serve_file(&default_file_path, fd)
+                                } else {
+                                    // Sinon, afficher une erreur 403 (accès refusé)
+                                    let error_page = self.generate_error_page(403);
+                                    Response::new(403, error_page.into())
+                                }
+                            } else {
+                                // Si c'est un fichier, le servir directement
+                                self.serve_file(&full_path, fd)
+                            }
+                        } else {
+                            // Le chemin n'existe pas, renvoyer une erreur 404
+                            let error_page = self.generate_error_page(404);
+                            Response::new(404, error_page.into())
                         }
-                    }
-                    
-                    if route.directory_listing.unwrap() {
-                        
-                        // Si la liste des répertoires est activée, afficher son contenu
-                        
-                        // Calculer le base_url (chemin actuel dans le navigateur)
-                        let base_url = format!("{}/{}", route.path.trim_end_matches('/'), relative_path.trim_start_matches('/'));
-                        let content = self.list_directory(&full_path, &base_url);
-                        Response::new(200, content.into_bytes())
-                            .add_header("Content-Type", "text/html")
-                    } else if let Some(default_file) = &route.default_file {
-                        
-                        // Si un fichier par défaut est défini, servir ce fichier
-                        let default_file_path = format!("{}/{}", full_path, default_file);
-                        self.serve_file(&default_file_path, fd)
                     } else {
-                        // Sinon, afficher une erreur 403 (accès refusé)
-                        let error_page = self.generate_error_page(403);
-                        Response::new(403, error_page.into())
+                        // Si la route n'a pas de répertoire racine, renvoyer une erreur
+                        let error_page = self.generate_error_page(404);
+                        Response::new(404, error_page.into())
                     }
                 } else {
-                    // Si c'est un fichier, le servir directement
-                    self.serve_file(&full_path, fd)
+                    // Si aucune route ne correspond, retourner une erreur 404
+                    let error_page = self.generate_error_page(404);
+                    Response::new(404, error_page.into())
                 }
-            } else {
-                // Le chemin n'existe pas, renvoyer une erreur 404
-                let error_page = self.generate_error_page(404);
-                Response::new(404, error_page.into())
             }
-        } else {
-            // Si la route n'a pas de répertoire racine, renvoyer une erreur
-            let error_page = self.generate_error_page(404);
-            Response::new(404, error_page.into())
-        }
-    } else {
-        // Si aucune route ne correspond, retourner une erreur 404
-        let error_page = self.generate_error_page(404);
-        Response::new(404, error_page.into())
-    }
-            }
-    
         }
     }
 
-  
+    fn execute_python_cgi(file_path: &str, body: Option<&Vec<u8>>) -> Result<String, String> {
+        // Lancer le processus Python
+        let mut process = Command::new("python3")
+            .arg(file_path) // Passer le fichier Python comme argument
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("Erreur lors du lancement du processus : {}", e))?;
+
+        // Si le body existe, écrire dans l'entrée standard du processus
+        if let Some(body) = body {
+            if let Some(stdin) = process.stdin.as_mut() {
+                stdin
+                    .write_all(body)
+                    .map_err(|e| format!("Erreur d'écriture sur stdin : {}", e))?;
+            }
+        }
+
+        // Attendre la sortie
+        let output = process
+            .wait_with_output()
+            .map_err(|e| format!("Erreur lors de l'exécution : {}", e))?;
+
+        // Vérifier les erreurs standard
+        if !output.stderr.is_empty() {
+            return Err(String::from_utf8_lossy(&output.stderr).to_string());
+        }
+
+        // Retourner la sortie standard en tant que String
+        Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    }
+
     fn list_directory(&self, directory_path: &str, base_url: &str) -> String {
-        let mut content = String::from(r#"
+        let mut content = String::from(
+            r#"
             <html>
             <head>
                 <style>
@@ -292,14 +326,15 @@ impl EpollController {
             </head>
             <body>
                 <h1>Contenu du répertoire :</h1>
-                <ul>"#);
+                <ul>"#,
+        );
 
         if let Ok(entries) = fs::read_dir(directory_path) {
             for entry in entries.flatten() {
                 let path = entry.path();
                 let file_name = path.file_name().unwrap_or_default().to_string_lossy();
                 let relative_url = format!("{}/{}", base_url.trim_end_matches('/'), file_name);
-                
+
                 if path.is_dir() {
                     content.push_str(&format!(
                         "<li><a href=\"{}/\">{}/</a></li>",
@@ -312,7 +347,9 @@ impl EpollController {
                             <a href="{}">{}</a>
                             <span class="delete-btn" onclick="deleteFile('{}')">[Supprimer]</span>
                         </li>"#,
-                        relative_url, file_name, path.to_string_lossy()
+                        relative_url,
+                        file_name,
+                        path.to_string_lossy()
                     ));
                 }
             }
@@ -324,14 +361,13 @@ impl EpollController {
         content
     }
 
-
     fn handle_delete(&self, request: &Request) -> Response {
         if let Some(body) = &request.body {
             match serde_json::from_slice::<DeleteRequest>(body) {
                 Ok(delete_request) => {
                     // Validate the path to prevent directory traversal
                     let path = Path::new(&delete_request.path);
-                    
+
                     // if !path.is_absolute() || path.to_string_lossy().contains("..") {
                     //     return Response::new(400, b"Invalid file path".to_vec())
                     //         .add_header("Content-Type", "text/plain");
@@ -360,68 +396,78 @@ impl EpollController {
         }
     }
 
+    fn handle_upload(&self, request: &Request) -> Response {
+        // Parse the JSON payload from the request body
+        if let Some(ref body) = request.body {
+            match serde_json::from_slice::<serde_json::Value>(body) {
+                Ok(json_payload) => {
+                    println!("ici {:?}", json_payload);
+                    // Extract file name and content from the JSON payload
+                    let file_name = json_payload["fileName"].as_str();
+                    let file_content = json_payload["fileContent"].as_str();
 
-fn handle_upload(&self, request: &Request) -> Response {
-    // Parse the JSON payload from the request body
-    if let Some(ref body) = request.body {
-        match serde_json::from_slice::<serde_json::Value>(body) {
-            Ok(json_payload) => {
-                println!("ici {:?}", json_payload);
-                // Extract file name and content from the JSON payload
-                let file_name = json_payload["fileName"].as_str();
-                let file_content = json_payload["fileContent"].as_str();
+                    if let (Some(file_name), Some(file_content)) = (file_name, file_content) {
+                        // Construct the file path
+                        let upload_path = format!("upd1/{}", file_name);
 
-                if let (Some(file_name), Some(file_content)) = (file_name, file_content) {
-                    // Construct the file path
-                    let upload_path = format!("upd1/{}", file_name);
+                        // Check if the file already exists, and if so, rename it
+                        let mut final_path = Path::new(&upload_path).to_path_buf();
+                        let mut counter = 1;
 
-                    // Check if the file already exists, and if so, rename it
-                    let mut final_path = Path::new(&upload_path).to_path_buf();
-                    let  mut counter = 1;
+                        // If file exists, generate a unique file name
+                        while final_path.exists() {
+                            // Split the file name and extension
+                            let file_stem = final_path
+                                .file_stem()
+                                .unwrap_or_else(|| std::ffi::OsStr::new(""))
+                                .to_str()
+                                .unwrap_or_default();
+                            let extension = final_path
+                                .extension()
+                                .unwrap_or_else(|| std::ffi::OsStr::new(""))
+                                .to_str()
+                                .unwrap_or_default();
 
-                    // If file exists, generate a unique file name
-                    while final_path.exists() {
-                        // Split the file name and extension
-                        let file_stem = final_path.file_stem().unwrap_or_else(|| std::ffi::OsStr::new("")).to_str().unwrap_or_default();
-                        let extension = final_path.extension().unwrap_or_else(|| std::ffi::OsStr::new("")).to_str().unwrap_or_default();
-                        
-                        // Create new file name with a number suffix
-                        let new_file_name = format!("{}_{}{}", file_stem, counter, extension);
-                        
-                        // Use the same directory as upload_path, but with the new file name
-                        final_path = Path::new(&upload_path).parent().unwrap_or(Path::new("")).join(new_file_name);
-                        counter += 1;
+                            // Create new file name with a number suffix
+                            let new_file_name = format!("{}_{}{}", file_stem, counter, extension);
+
+                            // Use the same directory as upload_path, but with the new file name
+                            final_path = Path::new(&upload_path)
+                                .parent()
+                                .unwrap_or(Path::new(""))
+                                .join(new_file_name);
+                            counter += 1;
+                        }
+
+                        // Attempt to write the file content to the specified path
+                        if let Err(e) = fs::write(&final_path, file_content) {
+                            eprintln!("Error writing to file: {}", e);
+                            println!("la {:?}", e);
+                            return Response::new(500, b"Internal server error".to_vec());
+                        }
+
+                        // Return a success response
+                        Response::new(200, b"File uploaded and saved successfully".to_vec())
+                    } else {
+                        // Missing file name or content in the payload
+                        let error_message = "Invalid payload: Missing fileName or fileContent";
+                        eprintln!("{}", error_message);
+                        Response::new(400, error_message.as_bytes().to_vec())
                     }
-
-                    // Attempt to write the file content to the specified path
-                    if let Err(e) = fs::write(&final_path, file_content) {
-                        eprintln!("Error writing to file: {}", e);
-                        println!("la {:?}", e);
-                        return Response::new(500, b"Internal server error".to_vec());
-                    }
-
-                    // Return a success response
-                    Response::new(200, b"File uploaded and saved successfully".to_vec())
-                } else {
-                    // Missing file name or content in the payload
-                    let error_message = "Invalid payload: Missing fileName or fileContent";
-                    eprintln!("{}", error_message);
-                    Response::new(400, error_message.as_bytes().to_vec())
+                }
+                Err(e) => {
+                    // Failed to parse JSON
+                    eprintln!("Error parsing JSON payload: {}", e);
+                    Response::new(400, b"Invalid JSON payload".to_vec())
                 }
             }
-            Err(e) => {
-                // Failed to parse JSON
-                eprintln!("Error parsing JSON payload: {}", e);
-                Response::new(400, b"Invalid JSON payload".to_vec())
-            }
+        } else {
+            // Return an error if the body is missing
+            let error_message = "Missing request body";
+            eprintln!("{}", error_message);
+            Response::new(400, error_message.as_bytes().to_vec())
         }
-    } else {
-        // Return an error if the body is missing
-        let error_message = "Missing request body";
-        eprintln!("{}", error_message);
-        Response::new(400, error_message.as_bytes().to_vec())
     }
-}
 
     fn serve_file(&self, file_path: &str, client_fd: i32) -> Response {
         if Path::new(file_path).exists() {
@@ -429,9 +475,8 @@ fn handle_upload(&self, request: &Request) -> Response {
                 Ok(content) => {
                     let mime_type = from_path(file_path).first_or_text_plain(); // Deviner le type MIME
                     Response::new(200, content)
-                    .add_header("Content-Type", &mime_type.to_string())
-                    .add_header("Set-Cookie", &format!("fd={}; Path=/; HttpOnly", client_fd))
-            
+                        .add_header("Content-Type", &mime_type.to_string())
+                        .add_header("Set-Cookie", &format!("fd={}; Path=/; HttpOnly", client_fd))
                 }
                 Err(_) => {
                     let error_page = self.generate_error_page(500);
@@ -443,7 +488,7 @@ fn handle_upload(&self, request: &Request) -> Response {
             Response::new(404, error_page.into())
         }
     }
-        fn generate_error_page(&self, status_code: u16) -> String {
+    fn generate_error_page(&self, status_code: u16) -> String {
         // Table des messages d'erreur
         let error_messages: HashMap<u16, &str> = [
             (400, "Bad Request"),

@@ -6,6 +6,7 @@ members=[
     "src/response",
     "src/utils",
     "src/controller",
+    "src/cgi"
 ]
 
 [package]
@@ -23,3 +24,5 @@ utils = { path = "src/utils" }
 server= {path= "src/server"}
 controller= {path="src/controller"}
 serde = { version = "1.0", features = ["derive"] }
+cgi= {path="src/cgi"}
+
