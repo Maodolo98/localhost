@@ -1,4 +1,5 @@
 use config::RouteConfig;
+use libc::SYS_process_mrelease;
 use libc::{epoll_create1, epoll_ctl, epoll_event, epoll_wait, EPOLLET, EPOLLIN, EPOLL_CTL_ADD};
 use mime_guess::from_path;
 use request::Request;
@@ -10,6 +11,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::{AsRawFd, RawFd};
+use std::path;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use utils::*;
@@ -148,6 +150,8 @@ impl EpollController {
 
         // Charger les routes depuis la configuration
         let mut routes: Vec<RouteConfig> = vec![];
+        let  mut limits:    Option<usize>=Some(0);
+;
         for server in config.server {
             let server_routes = server.routes;
             if server_routes.is_empty() {
@@ -155,10 +159,11 @@ impl EpollController {
                 panic!("Aucune route définie");
             }
             routes.extend(server_routes);
+            limits=server.client_body_limit;
         }
         match request.path.as_str() {
         
-            "/upload" if request.method == "POST" => self.handle_upload(&request),
+            "/upload" if request.method == "POST" => self.handle_upload(&request, limits ),
             "/uploads" if &request.method == "DELETE" => self.handle_delete(request),
             "/" => self.serve_file("src/templates/index.html", fd),
             path if path.ends_with(".css") => {
@@ -396,7 +401,9 @@ impl EpollController {
         }
     }
 
-    fn handle_upload(&self, request: &Request) -> Response {
+    fn handle_upload(&self, request: &Request, limites: Option<usize>) -> Response {
+        let MAX_FILE_SIZE: usize = limites.unwrap();
+        println!("{} la limites du body", MAX_FILE_SIZE);
         // Parse the JSON payload from the request body
         if let Some(ref body) = request.body {
             match serde_json::from_slice::<serde_json::Value>(body) {
@@ -413,6 +420,7 @@ impl EpollController {
                         // Check if the file already exists, and if so, rename it
                         let mut final_path = Path::new(&upload_path).to_path_buf();
                         let mut counter = 1;
+                        let file_content_size = file_content.len(); 
 
                         // If file exists, generate a unique file name
                         while final_path.exists() {
@@ -444,6 +452,16 @@ impl EpollController {
                             eprintln!("Error writing to file: {}", e);
                             println!("la {:?}", e);
                             return Response::new(500, b"Internal server error".to_vec());
+                        }
+
+                        if file_content_size > MAX_FILE_SIZE {
+                            let error_message = format!(
+                                "Fichier trop volumineux : taille maximale autorisée = {} octets",
+                                MAX_FILE_SIZE
+                            );
+                            eprintln!("{}", error_message);
+                            return Response::new(413, error_message.as_bytes().to_vec()) // Code 413 : Payload Too Large
+                                .add_header("Content-Type", "text/plain");
                         }
 
                         // Return a success response

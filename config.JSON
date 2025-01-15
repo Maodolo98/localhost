@@ -2,7 +2,7 @@
     "server": [
       {
        "server_address": "localhost",
-        "ports": [8080],
+        "ports": [9090],
         "default_server_name": "localhost",
         "error_pages": {
           "400": "./errors/errors.html",
@@ -12,7 +12,7 @@
           "413": "./errors/errors.html",
           "500": "./errors/errors.html"
         },
-        "client_body_limit": 1048576,
+        "client_body_limit": 1,
         "routes": [
           {
             "path": "/",
@@ -49,6 +49,8 @@
           }
         ]
       }
+
+   
     
     ]
   }
