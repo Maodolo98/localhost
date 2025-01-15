@@ -194,6 +194,8 @@ impl EpollController {
                             println!("Redirection activée : {} -> {}", route.path, location);
                             return Response::new(301, b"Redirection".to_vec())
                                 .add_header("Location", &location);
+                        } else {
+                            //println!("Redirection désactivée pour la route : {}", route.path);
                         }
                     }
 
@@ -210,6 +212,18 @@ impl EpollController {
                                         return Response::new(405, error_page.into())
                                             .add_header("Content-Type", "text/html")
                                             .add_header("Allow", &methods.join(", "));
+                                    }
+                                }
+                                if let Some(default_file) = &route.default_file {
+                                    // Si un fichier par défaut est défini, vérifier son existence
+                                    let default_file_path = format!("{}/{}", full_path, default_file);
+                                    if Path::new(&default_file_path).exists() {
+                                        // Servir le fichier par défaut
+                                        return self.serve_file(&default_file_path, fd);
+                                    } else {
+                                        // Si le fichier par défaut est introuvable, renvoyer une erreur 404
+                                        let error_page = self.generate_error_page(404);
+                                        return Response::new(404, error_page.into());
                                     }
                                 }
 

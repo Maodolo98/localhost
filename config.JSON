@@ -36,7 +36,8 @@
             "path": "/test",
             "methods": ["GET"],
             "root_directory": "test",
-            "directory_listing": true
+            "directory_listing": true,
+            "default_file": "abdou.txt"
           },
           {
             "path": "/japan",
@@ -47,10 +48,10 @@
           {
             "path": "/chine",
             "methods": ["GET","POST"],
-            "root_directory": "",
+            "root_directory": "upd1",
             "directory_listing": true,
             "redirection": {
-              "enabled": false,
+              "enabled": true,
               "to": "/test"
             }
           }
