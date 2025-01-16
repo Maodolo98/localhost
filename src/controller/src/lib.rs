@@ -475,29 +475,26 @@ impl EpollController {
     }
 
     fn handle_upload(&self, request: &Request, limites: Option<usize>) -> Response {
-        let MAX_FILE_SIZE: usize = limites.unwrap();
-        println!("{} la limites du body", MAX_FILE_SIZE);
+        let max_file_size: usize = limites.unwrap_or(usize::MAX);
+        println!("{} est la limite de la taille des fichiers autorisée", max_file_size);
+    
         // Parse the JSON payload from the request body
         if let Some(ref body) = request.body {
             match serde_json::from_slice::<serde_json::Value>(body) {
                 Ok(json_payload) => {
-                    println!("ici {:?}", json_payload);
-                    // Extract file name and content from the JSON payload
+                    println!("Payload reçu : {:?}", json_payload);
+    
                     let file_name = json_payload["fileName"].as_str();
                     let file_content = json_payload["fileContent"].as_str();
-
+    
                     if let (Some(file_name), Some(file_content)) = (file_name, file_content) {
-                        // Construct the file path
                         let upload_path = format!("upd1/{}", file_name);
-
-                        // Check if the file already exists, and if so, rename it
                         let mut final_path = Path::new(&upload_path).to_path_buf();
                         let mut counter = 1;
                         let file_content_size = file_content.len();
-
-                        // If file exists, generate a unique file name
+    
+                        // Vérifier si le fichier existe et générer un nom unique
                         while final_path.exists() {
-                            // Split the file name and extension
                             let file_stem = final_path
                                 .file_stem()
                                 .unwrap_or_else(|| std::ffi::OsStr::new(""))
@@ -508,57 +505,51 @@ impl EpollController {
                                 .unwrap_or_else(|| std::ffi::OsStr::new(""))
                                 .to_str()
                                 .unwrap_or_default();
-
-                            // Create new file name with a number suffix
-                            let new_file_name = format!("{}_{}{}", file_stem, counter, extension);
-
-                            // Use the same directory as upload_path, but with the new file name
+                            let new_file_name = format!("{}_{}.{}", file_stem, counter, extension);
                             final_path = Path::new(&upload_path)
                                 .parent()
                                 .unwrap_or(Path::new(""))
                                 .join(new_file_name);
                             counter += 1;
                         }
-
-                        // Attempt to write the file content to the specified path
-                        if let Err(e) = fs::write(&final_path, file_content) {
-                            eprintln!("Error writing to file: {}", e);
-                            println!("la {:?}", e);
-                            return Response::new(500, b"Internal server error".to_vec());
-                        }
-
-                        if file_content_size > MAX_FILE_SIZE {
+    
+                        // Vérifier la taille maximale du fichier
+                        if file_content_size > max_file_size {
                             let error_message = format!(
                                 "Fichier trop volumineux : taille maximale autorisée = {} octets",
-                                MAX_FILE_SIZE
+                                max_file_size
                             );
                             eprintln!("{}", error_message);
-                            return Response::new(413, error_message.as_bytes().to_vec()) // Code 413 : Payload Too Large
+                            return Response::new(413, error_message.as_bytes().to_vec())
                                 .add_header("Content-Type", "text/plain");
                         }
-
-                        // Return a success response
-                        Response::new(200, b"File uploaded and saved successfully".to_vec())
+    
+                        // Écrire le contenu du fichier
+                        if let Err(e) = fs::write(&final_path, file_content) {
+                            eprintln!("Erreur lors de l'écriture du fichier : {}", e);
+                            return Response::new(500, b"Erreur interne du serveur".to_vec());
+                        }
+    
+                        Response::new(200, b"Fichier televerse avec succes".to_vec())
                     } else {
-                        // Missing file name or content in the payload
-                        let error_message = "Invalid payload: Missing fileName or fileContent";
+                        let error_message = "Payload invalide : fileName ou fileContent manquant";
                         eprintln!("{}", error_message);
                         Response::new(400, error_message.as_bytes().to_vec())
                     }
                 }
                 Err(e) => {
-                    // Failed to parse JSON
-                    eprintln!("Error parsing JSON payload: {}", e);
-                    Response::new(400, b"Invalid JSON payload".to_vec())
+                    eprintln!("Erreur lors de l'analyse du JSON : {}", e);
+                    Response::new(400, b"Payload JSON invalide".to_vec())
                 }
             }
         } else {
-            // Return an error if the body is missing
-            let error_message = "Missing request body";
+            let error_message = "Le corps de la requête est manquant";
             eprintln!("{}", error_message);
             Response::new(400, error_message.as_bytes().to_vec())
         }
     }
+    
+    
 
     fn serve_file(&self, file_path: &str, client_fd: i32) -> Response {
         if Path::new(file_path).exists() {

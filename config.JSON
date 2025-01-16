@@ -12,7 +12,7 @@
           "413": "./errors/errors.html",
           "500": "./errors/errors.html"
         },
-        "client_body_limit": 1,
+        "client_body_limit": 1000000000,
         "routes": [
           {
             "path": "/uploads",

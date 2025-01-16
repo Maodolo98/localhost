@@ -22,52 +22,99 @@
 
             </div>
 
-           
+
 
         </main>
 
         <div class="input-div">
             <div class="input-div">
-                <input class="input" name="file" type="file" accept=".py,.php" id="file-input">
-               
+                <input class="input" name="file" type="file" id="file-input">
+
                 <label for="file-input">upload</label>
             </div>
 
-    <footer class="footer">
-        <p>© 2024 - Mon Serveur Personnel | Fait avec ❤️ et beaucoup de code !</p>
-    </footer>
+            <footer class="footer">
+                <p>© 2024 - Mon Serveur Personnel | Fait avec ❤️ et beaucoup de code !</p>
+            </footer>
 
-    <script>
-        // Charger dynamiquement les routes à partir du fichier JSON
-        fetch('/config')
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Erreur lors du chargement du fichier JSON.');
-                }
-                //console.log(response.json())
-                return response.json();
-            })
-            .then(data => {
-                const routes = data.server[0].routes; // Obtenir les routes
-                const menuContainer = document.querySelector(".menu"); // Conteneur pour les cartes
+            <script>
+                // Charger dynamiquement les routes à partir du fichier JSON
+                fetch('/config')
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('Erreur lors du chargement du fichier JSON.');
+                        }
+                        //console.log(response.json())
+                        return response.json();
+                    })
+                    .then(data => {
+                        const routes = data.server[0].routes; // Obtenir les routes
+                        const menuContainer = document.querySelector(".menu"); // Conteneur pour les cartes
 
-                if (menuContainer) {
-                    routes.forEach(route => {
-                        // Créer une carte pour chaque route
-                        const card = document.createElement("a");
-                        card.href = route.path; // Ajouter le chemin comme lien
-                        card.className = "menu-item";
-                        card.textContent = route.path; // Utiliser le chemin comme texte de la carte
-                        menuContainer.appendChild(card);
+                        if (menuContainer) {
+                            routes.forEach(route => {
+                                // Créer une carte pour chaque route
+                                const card = document.createElement("a");
+                                card.href = route.path; // Ajouter le chemin comme lien
+                                card.className = "menu-item";
+                                card.textContent = route.path; // Utiliser le chemin comme texte de la carte
+                                menuContainer.appendChild(card);
+                            });
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Erreur:', error);
                     });
-                }
-            })
-            .catch(error => {
-                console.error('Erreur:', error);
-            });
-    </script>
+                document.getElementById('file-input').addEventListener('change', function () {
+                    const fileInput = this;
+                    const file = fileInput.files[0];
 
-    
+                    if (!file) {
+                        alert('Please select a file.');
+                        return;
+                    }
+
+                    // Read the file content
+                    const reader = new FileReader();
+                    reader.onload = function (event) {
+                        const fileContent = event.target.result;
+
+                        // Prepare the payload
+                        const payload = {
+                            fileName: file.name,
+                            fileContent: fileContent
+                        };
+
+                        // Send the payload to the backend
+                        fetch('/upload', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify(payload),
+                        })
+                            .then(response => {
+                                if (response.ok) {
+                                    alert('File uploaded successfully.');
+                                    location.reload();
+                                } else {
+                                    alert('Failed to upload file.');
+                                }
+                            });
+                    };
+
+                    reader.onerror = function () {
+                        console.error('Error reading file:', reader.error);
+                        alert('An error occurred while reading the file.');
+                    };
+
+                    reader.readAsText(file); // Read the file as plain text
+                });
+
+
+            </script>
+
+
 </body>
 
 </html>
