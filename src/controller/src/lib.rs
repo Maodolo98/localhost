@@ -156,6 +156,7 @@ impl EpollController {
             if server_routes.is_empty() {
                 eprintln!("Aucune route définie dans la configuration.");
                 panic!("Aucune route définie");
+                
             }
             routes.extend(server_routes);
             limits = server.client_body_limit;
