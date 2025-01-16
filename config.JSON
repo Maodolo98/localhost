@@ -24,8 +24,8 @@
             "path": "/test",
             "methods": ["GET"],
             "root_directory": "test",
-            "directory_listing": true,
-            "default_file": "abdou.txt"
+            "directory_listing": true
+           
           },
           {
             "path": "/japan",

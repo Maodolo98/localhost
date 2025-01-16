@@ -182,7 +182,7 @@ impl EpollController {
                 self.serve_file(&format!("src/templates{}", path), fd)
             }
 
-            path if path.ends_with(".py") || path.ends_with(".php") => {
+           /*  path if path.ends_with(".py") || path.ends_with(".php") => {
                 // Si le fichier est un script Python ou PHP, on l'exécute en tant que CGI
                 let body: Option<&Vec<u8>> = if request.method == "POST" {
                     // Assurez-vous de travailler directement avec Option<&Vec<u8>>
@@ -205,7 +205,7 @@ impl EpollController {
                     }
                 }
             }
-            /*  _ => {
+            /*  _ => { */
                 // Renvoyer une page d'erreur générique avec le code 404
                 let error_page = self.generate_error_page(404);
                 Response::new(404, error_page.into())
@@ -270,7 +270,7 @@ impl EpollController {
                                         route.path.trim_end_matches('/'),
                                         relative_path.trim_start_matches('/')
                                     );
-                                    let content = self.list_directory(&full_path, &base_url);
+                                    let content = self.cgi_list_directory(&full_path, &base_url);
                                     Response::new(200, content.into_bytes())
                                         .add_header("Content-Type", "text/html")
                                 } else if let Some(default_file) = &route.default_file {
@@ -355,7 +355,7 @@ impl EpollController {
   
   
   
-    fn list_directory(&self, directory_path: &str, base_url: &str) -> String {
+    fn cgi_list_directory(&self, directory_path: &str, base_url: &str) -> String {
         let mut content = String::from(
             r#"
             <html>
