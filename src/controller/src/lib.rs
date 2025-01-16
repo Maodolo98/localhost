@@ -156,7 +156,6 @@ impl EpollController {
             if server_routes.is_empty() {
                 eprintln!("Aucune route définie dans la configuration.");
                 panic!("Aucune route définie");
-                
             }
             routes.extend(server_routes);
             limits = server.client_body_limit;
@@ -165,8 +164,7 @@ impl EpollController {
             "/upload" if request.method == "POST" => self.handle_upload(&request, limits),
             "/uploads" if &request.method == "DELETE" => self.handle_delete(request),
             "/" => self.serve_file("src/templates/index.html", fd),
-            "/config"=>{
-             
+            "/config" => {
                 let config_path = Path::new("config.JSON");
                 if config_path.exists() {
                     return self.serve_file(config_path.to_str().unwrap(), fd);
@@ -174,15 +172,38 @@ impl EpollController {
                     let error_page = self.generate_error_page(500);
                     return Response::new(500, error_page.into());
                 }
-            },
+            }
             path if path.ends_with(".css") => {
                 // Serve CSS files from the static directory
                 self.serve_file(&format!("src/templates{}", path), fd)
             }
             path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path), fd),
             path if path.ends_with(".png") || path.ends_with(".jpg") => {
-            
                 self.serve_file(&format!("src/templates{}", path), fd)
+            }
+
+            path if path.ends_with(".py") || path.ends_with(".php") => {
+                // Si le fichier est un script Python ou PHP, on l'exécute en tant que CGI
+                let body: Option<&Vec<u8>> = if request.method == "POST" {
+                    // Assurez-vous de travailler directement avec Option<&Vec<u8>>
+                    request.body.as_ref().and_then(|body| Some(body))
+                } else {
+                    None
+                };
+
+        
+                match EpollController::execute_cgi(path,body) {
+                    Ok(output) => {
+                        // Retourner la sortie du script comme réponse
+                        Response::new(200, output.into_bytes())
+                            .add_header("Content-Type", "text/html")
+                    }
+                    Err(error) => {
+                        // Si une erreur se produit, renvoyer une erreur 500 avec le message d'erreur
+                        let error_page = self.generate_error_page(500);
+                        Response::new(500, error_page.into())
+                    }
+                }
             }
             /*  _ => {
                 // Renvoyer une page d'erreur générique avec le code 404
@@ -276,7 +297,8 @@ impl EpollController {
                         let error_page = self.generate_error_page(404);
                         Response::new(404, error_page.into())
                     }
-                } else {print!("bcjhdjdjd");
+                } else {
+                    print!("bcjhdjdjd");
 
                     // Si aucune route ne correspond, retourner une erreur 404
                     let error_page = self.generate_error_page(404);
@@ -286,17 +308,29 @@ impl EpollController {
         }
     }
 
-    fn execute_python_cgi(file_path: &str, body: Option<&Vec<u8>>) -> Result<String, String> {
-        // Lancer le processus Python
-        let mut process = Command::new("python3")
-            .arg(file_path) // Passer le fichier Python comme argument
+    fn execute_cgi(file_path: &str, body: Option<&Vec<u8>>) -> Result<String, String> {
+        // Déterminer le type de script en fonction de l'extension
+        let command = if file_path.ends_with(".py") {
+            "python3"
+        } else if file_path.ends_with(".php") {
+            "php"
+        } else {
+            return Err(format!(
+                "Extension de fichier non prise en charge : {}",
+                file_path
+            ));
+        };
+
+        // Lancer le processus pour le script (Python ou PHP)
+        let mut process = Command::new(command)
+            .arg(file_path) // Passer le chemin du fichier comme argument
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("Erreur lors du lancement du processus : {}", e))?;
 
-        // Si le body existe, écrire dans l'entrée standard du processus
+        // Si un body est fourni, écrire dans l'entrée standard du processus
         if let Some(body) = body {
             if let Some(stdin) = process.stdin.as_mut() {
                 stdin
@@ -305,20 +339,22 @@ impl EpollController {
             }
         }
 
-        // Attendre la sortie
+        // Attendre la fin de l'exécution et capturer la sortie
         let output = process
             .wait_with_output()
             .map_err(|e| format!("Erreur lors de l'exécution : {}", e))?;
 
-        // Vérifier les erreurs standard
+        // Vérifier les erreurs standard (stderr)
         if !output.stderr.is_empty() {
             return Err(String::from_utf8_lossy(&output.stderr).to_string());
         }
 
-        // Retourner la sortie standard en tant que String
+        // Retourner la sortie standard (stdout) en tant que String
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
     }
-
+  
+  
+  
     fn list_directory(&self, directory_path: &str, base_url: &str) -> String {
         let mut content = String::from(
             r#"
