@@ -15,18 +15,6 @@
         "client_body_limit": 1,
         "routes": [
           {
-            "path": "/",
-            "methods": ["GET", "POST"],
-            "root_directory": "./templates",
-            "default_file": "index.html",
-            "cgi": {
-              ".py": "/usr/bin/python3",
-              ".php": "/usr/bin/php"
-            },
-            "directory_listing": false
-            
-          },
-          {
             "path": "/uploads",
             "methods": ["GET","DELETE"],
             "root_directory": "upd1",

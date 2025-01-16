@@ -164,13 +164,24 @@ impl EpollController {
             "/upload" if request.method == "POST" => self.handle_upload(&request, limits),
             "/uploads" if &request.method == "DELETE" => self.handle_delete(request),
             "/" => self.serve_file("src/templates/index.html", fd),
+            "/config"=>{
+             
+                let config_path = Path::new("config.JSON");
+                if config_path.exists() {
+                    return self.serve_file(config_path.to_str().unwrap(), fd);
+                } else {
+                    let error_page = self.generate_error_page(500);
+                    return Response::new(500, error_page.into());
+                }
+            },
             path if path.ends_with(".css") => {
                 // Serve CSS files from the static directory
                 self.serve_file(&format!("src/templates{}", path), fd)
             }
             path if path.ends_with(".js") => self.serve_file(&format!("src/templates{}", path), fd),
             path if path.ends_with(".png") || path.ends_with(".jpg") => {
-                self.serve_file(&format!("src/{}", path), fd)
+            
+                self.serve_file(&format!("src/templates{}", path), fd)
             }
             /*  _ => {
                 // Renvoyer une page d'erreur générique avec le code 404
@@ -216,7 +227,8 @@ impl EpollController {
                                 }
                                 if let Some(default_file) = &route.default_file {
                                     // Si un fichier par défaut est défini, vérifier son existence
-                                    let default_file_path = format!("{}/{}", full_path, default_file);
+                                    let default_file_path =
+                                        format!("{}/{}", full_path, default_file);
                                     if Path::new(&default_file_path).exists() {
                                         // Servir le fichier par défaut
                                         return self.serve_file(&default_file_path, fd);
@@ -263,7 +275,8 @@ impl EpollController {
                         let error_page = self.generate_error_page(404);
                         Response::new(404, error_page.into())
                     }
-                } else {
+                } else {print!("bcjhdjdjd");
+
                     // Si aucune route ne correspond, retourner une erreur 404
                     let error_page = self.generate_error_page(404);
                     Response::new(404, error_page.into())

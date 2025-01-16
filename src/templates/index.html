@@ -1,158 +1,63 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
 
 <head>
-    <meta charset="utf-8" title="localhost">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Menu</title>
     <link href="./static/style.css" rel="stylesheet">
-    <title>localhost</title>
 </head>
 
 <body>
-
-    <div class="sidebar">
-        <div class="toggle-btn" onclick="toggleSidebar()">
-            <span></span>
-            <span></span>
-            <span></span>
-        </div>
-        <ul>
-            <li>
-                <a href="#">
-                    <span class="icon">🏠</span>
-                    <span class="text">Accueil</span>
-                </a>
-            </li>
-            <li>
-                <a href="#">
-                    <span class="icon">📄</span>
-                    <span class="text">Documents</span>
-                </a>
-            </li>
-            <li>
-                <a href="#">
-                    <span class="icon">⚙️</span>
-                    <span class="text">Paramètres</span>
-                </a>
-            </li>
-            <li>
-                <a href="#">
-                    <span class="icon">❓</span>
-                    <span class="text">Aide</span>
-                </a>
-            </li>
-        </ul>
-    </div>
-
-
-
     <div class="container">
         <header class="header">
             <h1>Bienvenue sur mon serveur personnalisé !</h1>
         </header>
-        <main class="content1">
-            <!--  <img src="assets/back.jpg" alt="Illustration Serveur" class="illustration"> -->
-            <p>Ce serveur a été entièrement conçu par moi. Je suis fier de ce projet et ravi de le partager !</p>
-            <p class="cta">Accédez à vos services ou fichiers via le menu ci-dessous.</p>
-            <div class="menu">
-                <a href="#" class="menu-item">Service 1</a>
-                <a href="#" class="menu-item">Service 2</a>
-                <a href="#" class="menu-item">Documentation</a>
-            </div>
-        </main>
         <main class="content">
+            <h2>Mes dossiers</h2>
             <p>Lorem ipsum dolor sit amet consectetur adipisicing elit. Ut quidem beatae voluptatibus aliquam atque,
                 perferendis sint alias vel modi fugit consequatur commodi nulla </p>
             <p class="cta">Lorem ipsum dolor sit, amet consectetur adipisicing elit. Commodi, sapiente.</p>
             <div class="menu">
-                <a href="#" class="menu-item">sedia</a>
-                <a href="#" class="menu-item">market place</a>
-                <a href="#" class="menu-item">contact</a>
+               
             </div>
         </main>
-        <div class="content">
-
-            <div class="input-div">
-                <input class="input" name="file" type="file" accept=".py,.php" id="file-input">
-                <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" stroke-linejoin="round"
-                    stroke-linecap="round" viewBox="0 0 24 24" stroke-width="2" fill="none" stroke="currentColor"
-                    class="icon">
-                    <polyline points="16 16 12 12 8 16"></polyline>
-                    <line y2="21" x2="12" y1="12" x1="12"></line>
-                    <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path>
-                    <polyline points="16 16 12 12 8 16"></polyline>
-                </svg>
-
-            </div>
-            <label for="file-input">upload file</label>
-           
-        </div>
+        
     </div>
-
 
     <footer class="footer">
         <p>© 2024 - Mon Serveur Personnel | Fait avec ❤️ et beaucoup de code !</p>
     </footer>
 
     <script>
-        function toggleSidebar() {
-            const sidebar = document.querySelector('.sidebar');
-            sidebar.classList.toggle('active');
-        }
-
-        document.getElementById('file-input').addEventListener('change', function () {
-    const fileInput = this;
-    const file = fileInput.files[0];
-    const allowedExtensions = ['.py', '.php'];
-
-    if (!file) {
-        alert('Please select a file.');
-        return;
-    }
-
-    const fileExtension = file.name.substring(file.name.lastIndexOf('.'));
-    if (!allowedExtensions.includes(fileExtension)) {
-        alert('Only .py and .php files are allowed.');
-        return;
-    }
-
-    // Read the file content
-    const reader = new FileReader();
-    reader.onload = function (event) {
-        const fileContent = event.target.result;
-
-        // Prepare the payload
-        const payload = {
-            fileName: file.name,
-            fileContent: fileContent
-        };
-
-        // Send the payload to the backend
-        fetch('/upload', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(payload),
-        })
+        // Charger dynamiquement les routes à partir du fichier JSON
+        fetch('/config')
             .then(response => {
-                if (response.ok) {
-                    location.reload;
-                }else{
-                    alert("failed")
+                if (!response.ok) {
+                    throw new Error('Erreur lors du chargement du fichier JSON.');
+                }
+                //console.log(response.json())
+                return response.json();
+            })
+            .then(data => {
+                const routes = data.server[0].routes; // Obtenir les routes
+                const menuContainer = document.querySelector(".menu"); // Conteneur pour les cartes
+
+                if (menuContainer) {
+                    routes.forEach(route => {
+                        // Créer une carte pour chaque route
+                        const card = document.createElement("a");
+                        card.href = route.path; // Ajouter le chemin comme lien
+                        card.className = "menu-item";
+                        card.textContent = route.path; // Utiliser le chemin comme texte de la carte
+                        menuContainer.appendChild(card);
+                    });
                 }
             })
-    };
-
-    reader.onerror = function () {
-        console.error('Error reading file:', reader.error);
-        alert('An error occurred while reading the file.');
-    };
-
-    reader.readAsText(file); // Read the file as plain text
-});
-
-
+            .catch(error => {
+                console.error('Erreur:', error);
+            });
     </script>
-
 </body>
 
 </html>
